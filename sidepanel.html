@@ -13,7 +13,10 @@
       <section id="space" data-panel="space" hidden>
         <div class="flex items-center gap-4">
           <button id="back" data-icon="back" title="back to my boards" class="icon-btn"></button>
-          <input id="name" placeholder="board name" aria-label="board name" class="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+          <div class="min-w-0 flex-1">
+            <input id="name" placeholder="board name" aria-label="board name" class="block w-full bg-transparent text-sm outline-none" />
+            <p id="created" class="text-xs text-muted" hidden></p>
+          </div>
           <button id="add-board" data-icon="plus" title="new board" class="icon-btn"></button>
         </div>
         <!-- buttons are small pictures; hover one to see what it does -->

@@ -7,7 +7,7 @@ const KEY = "makeupBoards";
 const newId = () => "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // each board: a name, an A4 page, a background, and the things placed on it
 const A4 = { w: 595, h: 842 }; // every board is one portrait A4 page (in points), so it prints the way it looks
-const newBoard = (name = "") => ({ id: newId(), name, pageW: A4.w, pageH: A4.h, pages: 1, bg: "pink", items: [] });
+const newBoard = (name = "") => ({ id: newId(), name, created: Date.now(), pageW: A4.w, pageH: A4.h, pages: 1, bg: "pink", items: [] });
 // boards made before A4: shrink what's on them to fit one A4 page
 function toA4(b) {
   const oldW = (b.pageW || A4.w) * (b.pages || 1), oldH = b.pageH || A4.h;
@@ -76,6 +76,12 @@ async function keepFile(file) {
   localImgs.set(key, url);
   await chrome.storage.local.set({ [key]: url, ["name:" + key]: file.name });
   return { src: key, ratio: bmp.height / bmp.width };
+}
+// when a board was made: saved on new boards; older boards have the time inside their id ("b" + time + 4 letters)
+function createdOn(b) {
+  const t = b.created || parseInt(b.id.slice(1, -4), 36);
+  if (!t || t < 1.5e12 || t > Date.now() + 864e5) return "a while ago";
+  return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 }
 const findBoard = (id) => boards.find((b) => b.id === id);
 let current = null; // the open board
@@ -248,6 +254,8 @@ function openBoard(b, edit = false) {
   past = []; future = []; updateUndo();
   selected.clear();
   $("name").value = current.name;
+  $("created").hidden = isHome;
+  if (!isHome) $("created").textContent = "created " + createdOn(current);
   show();
   sizeBoard();
   // my boards is as big as the screen it was first opened on; a board is always one A4 page
