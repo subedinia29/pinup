@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>print board</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" />
+    <style>
+      @page { margin: 10mm; }
+      body { margin: 0; padding: 16px; background: #fbf4f1; color: #2b1d1f; font-family: "DM Sans", system-ui, sans-serif; }
+      .bar { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; font-size: 14px; }
+      .bar button { font: inherit; background: none; border: 1px solid #eedfe1; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+      svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 80px); }
+      .sheet { position: relative; overflow: hidden; }
+      .sheet > div { position: absolute; }
+      .sheet img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .text { padding: 4px; white-space: pre-wrap; font-size: 16px; line-height: 1.5; }
+      .cover { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 16px; border: 1px solid #eedfe1; }
+      .cover > div { position: absolute; }
+      .cover-name { position: absolute; left: 8px; bottom: 8px; border-radius: 999px; background: rgb(251 244 241 / 0.9); padding: 2px 8px; font-size: 12px; }
+      @media print {
+        body { padding: 0; background: none; }
+        .bar { display: none; }
+        svg { max-height: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar"><button id="again">print</button><span id="note"></span></div>
+    <div id="out"></div>
+    <script src="print.js"></script>
+  </body>
+</html>

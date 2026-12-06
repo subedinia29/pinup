@@ -1,0 +1,77 @@
+// Draws one board full size (scaled to the paper) and opens the print window.
+// "Save as PDF" in that window is the way to keep a copy.
+
+const KEY = "makeupBoards";
+// board backgrounds: four pastels and a cork board (anything else, like my boards or older boards, stays plain cream)
+const BGS = {
+  pink: "#f9d5df",
+  blue: "#d4e6f7",
+  yellow: "#fbf0c4",
+  green: "#d6efd8",
+  // cork: speckled noise drawn by a tiny svg, on a warm brown
+  cork:
+    `url("data:image/svg+xml,${encodeURIComponent(
+      "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'>" +
+        "<filter id='d'><feTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' seed='3'/>" +
+        "<feColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.25 0 0 0 0 0.11 0 0 0 2.6 -1.2'/></filter>" +
+        "<filter id='l'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='2' seed='9'/>" +
+        "<feColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.79 0 0 0 0 0.6 0 0 0 2.4 -1.3'/></filter>" +
+        "<rect width='200' height='200' filter='url(#d)'/><rect width='200' height='200' filter='url(#l)'/></svg>",
+    )}") 0 0 / 200px 200px, #c69766`,
+};
+const bgCss = (key) => BGS[key] || "#fbf4f1";
+let all = {};
+const srcOf = (src) => (src && src.startsWith("img:") ? all[src] || "" : src); // pictures from your computer are kept under their own keys
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function bounds(list) {
+  const xs = list.map((it) => it.x), ys = list.map((it) => it.y);
+  const x2 = list.map((it) => it.x + it.w), y2 = list.map((it) => it.y + (it.h || 30));
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...x2) - Math.min(...xs), h: Math.max(...y2) - Math.min(...ys) };
+}
+// a board on "my boards" prints as its cover: its pictures zoomed out, with its name
+function cover(b, size) {
+  const list = b.items.filter((it) => it.type !== "board");
+  let inner = "";
+  if (list.length) {
+    const bb = bounds(list);
+    const s = size / Math.max(bb.w, bb.h);
+    const ox = (size - bb.w * s) / 2, oy = (size - bb.h * s) / 2;
+    inner = list.map((it) =>
+      it.type === "image"
+        ? `<div style="left:${ox + (it.x - bb.x) * s}px;top:${oy + (it.y - bb.y) * s}px;width:${it.w * s}px;height:${it.h * s}px"><img src="${esc(srcOf(it.src))}" alt=""></div>`
+        : `<div class="text" style="left:${ox + (it.x - bb.x) * s}px;top:${oy + (it.y - bb.y) * s}px;width:${it.w}px;${it.fs ? `font-size:${it.fs}px;` : ""}transform:scale(${s});transform-origin:0 0">${esc(it.text)}</div>`,
+    ).join("");
+  }
+  return `<div class="cover" style="background:${esc(bgCss(b.bg))}">${inner}<span class="cover-name">${esc(b.name || "untitled")}</span></div>`;
+}
+
+(async () => {
+  all = await chrome.storage.local.get(null);
+  const { home, boards } = all[KEY];
+  const id = new URLSearchParams(location.search).get("board");
+  const b = id === "home" ? home : boards.find((x) => x.id === id);
+  if (!b) return (document.getElementById("note").textContent = "board not found");
+  document.title = (b.name || "untitled") + " · print";
+  document.getElementById("note").textContent = b.name || "untitled";
+  const W = b.pageW * (b.pages || 1), H = b.pageH;
+  const items = b.items.map((it) => {
+    const pos = `left:${it.x}px;top:${it.y}px;width:${it.w}px;` + (it.type !== "text" ? `height:${it.h}px;` : "");
+    if (it.type === "image") return `<div style="${pos}"><img src="${esc(srcOf(it.src))}" alt=""></div>`;
+    if (it.type === "board") { const inner = boards.find((x) => x.id === it.id); return inner ? `<div style="${pos}">${cover(inner, it.w)}</div>` : ""; }
+    return `<div class="text" style="${pos}${it.fs ? `font-size:${it.fs}px;` : ""}">${esc(it.text)}</div>`;
+  }).join("");
+  // an svg with a viewBox scales the whole board to fit the paper
+  document.getElementById("out").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><foreignObject width="${W}" height="${H}">` +
+    `<div xmlns="http://www.w3.org/1999/xhtml" class="sheet" style="width:${W}px;height:${H}px;background:${esc(bgCss(b.bg))}">${items}</div>` +
+    `</foreignObject></svg>`;
+  // wide boards print sideways
+  const style = document.createElement("style");
+  style.textContent = `@page { size: ${W > H ? "landscape" : "portrait"}; }`;
+  document.head.appendChild(style);
+  // wait for the pictures (and the font), then print
+  await document.fonts.ready;
+  await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; }))));
+  window.print();
+})();
+document.getElementById("again").addEventListener("click", () => window.print());

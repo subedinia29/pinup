@@ -1,0 +1,883 @@
+// Pinup: the side panel.
+// Boards are kept in chrome.storage.local. Pictures from websites are kept as links;
+// pictures dragged in from your computer are kept as a copy (one storage key each, "img:<id>").
+
+// ---------- data ----------
+const KEY = "makeupBoards";
+const newId = () => "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// each board: a name, an A4 page, a background, and the things placed on it
+const A4 = { w: 595, h: 842 }; // every board is one portrait A4 page (in points), so it prints the way it looks
+const newBoard = (name = "") => ({ id: newId(), name, pageW: A4.w, pageH: A4.h, pages: 1, bg: "pink", items: [] });
+// boards made before A4: shrink what's on them to fit one A4 page
+function toA4(b) {
+  const oldW = (b.pageW || A4.w) * (b.pages || 1), oldH = b.pageH || A4.h;
+  const s = Math.min(1, A4.w / oldW, A4.h / oldH);
+  b.items.forEach((it) => {
+    it.x = Math.round(it.x * s); it.y = Math.round(it.y * s); it.w = Math.round(it.w * s);
+    if (it.h) it.h = Math.round(it.h * s);
+  });
+  Object.assign(b, { pageW: A4.w, pageH: A4.h, pages: 1 });
+}
+// "home" is your boards board: every board sits on it, and you tap one to go inside
+let home, boards;
+// chrome.storage hands data back with its keys sorted, so compare with keys sorted too
+const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+let lastSaved = "";
+const mySaves = new Set(); // so the panel doesn't react to its own saves
+function save() {
+  const json = stable({ home, boards });
+  if (json === lastSaved) return;
+  lastSaved = json;
+  mySaves.add(json);
+  if (mySaves.size > 50) mySaves.delete(mySaves.values().next().value);
+  chrome.storage.local.set({ [KEY]: JSON.parse(json) });
+}
+async function load() {
+  const data = (await chrome.storage.local.get(KEY))[KEY];
+  if (data) ({ home, boards } = data);
+  else {
+    // no starter board: you start on an empty home and make your own
+    home = { ...newBoard("my boards"), id: "home" };
+    boards = [];
+  }
+  boards.forEach((b) => (b.id ||= newId()));
+  // pictures left in the old "unplaced" pile go onto their board, in the middle
+  [home, ...boards].forEach((b) => {
+    (b.unplaced || []).forEach((u, n) => b.items.push(guessedImage(u.src, n)));
+    delete b.unplaced;
+  });
+  await loadLocalImgs();
+}
+
+// ---------- pictures from your computer ----------
+// kept as their own storage keys so the boards themselves stay small
+const localImgs = new Map(); // "img:<id>" -> data url
+const fileNames = new Map(); // "img:<id>" -> the file's own name, for downloading
+const srcOf = (src) => (src && src.startsWith("img:") ? localImgs.get(src) || "" : src);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const imgTag = (src, alt = "", cls = "") => `<img src="${esc(srcOf(src))}" alt="${alt}"${cls ? ` class="${cls}"` : ""}>`;
+async function loadLocalImgs() {
+  const all = await chrome.storage.local.get(null);
+  // tidy away copies no board uses any more
+  const used = new Set();
+  [home, ...boards].forEach((b) => b.items.forEach((it) => it.src?.startsWith("img:") && used.add(it.src)));
+  const unused = [];
+  Object.entries(all).forEach(([k, v]) => {
+    if (k.startsWith("img:")) used.has(k) ? localImgs.set(k, v) : unused.push(k, "name:" + k);
+    if (k.startsWith("name:img:")) fileNames.set(k.slice(5), v);
+  });
+  if (unused.length) chrome.storage.local.remove(unused);
+}
+// keep a picture file exactly as it is (full quality), so it can be downloaded again later
+async function keepFile(file) {
+  const bmp = await createImageBitmap(file);
+  const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  const key = "img:" + newId();
+  localImgs.set(key, url);
+  await chrome.storage.local.set({ [key]: url, ["name:" + key]: file.name });
+  return { src: key, ratio: bmp.height / bmp.width };
+}
+const findBoard = (id) => boards.find((b) => b.id === id);
+let current = null; // the open board
+let items = [];
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- icons: buttons are small pictures, with their name as a hover tip and for screen readers ----------
+const CREAM = "#fbf4f1";
+const ICONS = {
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  print: '<path d="M7 9V4h10v5"/><rect x="7" y="14" width="10" height="6" rx="1"/><path d="M7 17H5a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-2"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+  done: '<path d="M5 12l5 5 9-10"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+  text: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
+  row: '<rect x="2.5" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="16.5" y="8" width="5" height="8" rx="1"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  stack: `<rect x="3" y="3" width="11" height="11" rx="1" fill="${CREAM}"/><rect x="7" y="7" width="11" height="11" rx="1" fill="${CREAM}"/><rect x="10" y="10" width="11" height="11" rx="1" fill="${CREAM}"/>`,
+  group: '<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 3"/><rect x="7" y="7" width="5" height="5"/><rect x="12" y="12" width="5" height="5"/>',
+  front: `<rect x="3" y="3" width="12" height="12" rx="1"/><rect x="9" y="9" width="12" height="12" rx="1" fill="currentColor"/>`,
+  "back-layer": `<rect x="9" y="9" width="12" height="12" rx="1" fill="currentColor"/><rect x="3" y="3" width="12" height="12" rx="1" fill="${CREAM}"/>`,
+  move: '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+};
+const svg = (name) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+function setIcon(el, name, label = el.title) {
+  el.innerHTML = svg(name);
+  el.title = label;
+  el.setAttribute("aria-label", label);
+}
+document.querySelectorAll("[data-icon]").forEach((el) => setIcon(el, el.dataset.icon));
+const board = $("board"), zoomer = $("zoomer"), canvas = $("canvas");
+const nameOf = (b) => b.name || "untitled";
+
+// board backgrounds: four pastels and a cork board (anything else, like my boards or older boards, stays plain cream)
+const BGS = {
+  pink: "#f9d5df",
+  blue: "#d4e6f7",
+  yellow: "#fbf0c4",
+  green: "#d6efd8",
+  // cork: speckled noise drawn by a tiny svg, on a warm brown
+  cork:
+    `url("data:image/svg+xml,${encodeURIComponent(
+      "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'>" +
+        "<filter id='d'><feTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' seed='3'/>" +
+        "<feColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.25 0 0 0 0 0.11 0 0 0 2.6 -1.2'/></filter>" +
+        "<filter id='l'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='2' seed='9'/>" +
+        "<feColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.79 0 0 0 0 0.6 0 0 0 2.4 -1.3'/></filter>" +
+        "<rect width='200' height='200' filter='url(#d)'/><rect width='200' height='200' filter='url(#l)'/></svg>",
+    )}") 0 0 / 200px 200px, #c69766`,
+};
+const bgCss = (key) => BGS[key] || "#fbf4f1";
+
+// ---------- panels ----------
+function show() {
+  document.querySelectorAll("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== "space"));
+}
+
+// ---------- boards ----------
+// the edges of a group of things
+function bounds(list) {
+  const xs = list.map((it) => it.x), ys = list.map((it) => it.y);
+  const x2 = list.map((it) => it.x + it.w), y2 = list.map((it) => it.y + (it.h || 30));
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...x2) - Math.min(...xs), h: Math.max(...y2) - Math.min(...ys) };
+}
+
+// a board's cover: the whole board zoomed out, just far enough to fit everything placed on it
+function buildCover(b, size) {
+  const box = document.createElement("div");
+  box.className = "cover";
+  box.style.background = bgCss(b.bg);
+  const list = b.items.filter((it) => it.type !== "board");
+  if (list.length) {
+    const bb = bounds(list);
+    const s = size / Math.max(bb.w, bb.h);
+    const mini = document.createElement("div");
+    mini.className = "mini absolute top-0 left-0 origin-top-left";
+    mini.style.cssText += `width:${bb.w}px;height:${bb.h}px;transform:translate(${(size - bb.w * s) / 2}px,${(size - bb.h * s) / 2}px) scale(${s})`;
+    list.forEach((it) => {
+      const d = document.createElement("div");
+      d.style.cssText = `position:absolute;left:${it.x - bb.x}px;top:${it.y - bb.y}px;width:${it.w}px;${it.h && it.type === "image" ? `height:${it.h}px` : ""}`;
+      if (it.type === "image") d.innerHTML = imgTag(it.src);
+      else { d.className = "text text-left"; d.textContent = it.text; if (it.fs) d.style.fontSize = it.fs + "px"; }
+      mini.appendChild(d);
+    });
+    box.appendChild(mini);
+  }
+  const name = document.createElement("span");
+  name.className = "cover-name";
+  name.textContent = nameOf(b);
+  box.appendChild(name);
+  return box;
+}
+
+// the first empty spot on my boards for another board (adding a page when it's full)
+function freeSpot(size = 150) {
+  const gap = 16, pw = home.pageW || 400, ph = home.pageH || 400;
+  const taken = home.items;
+  for (let page = 0; ; page++) {
+    for (let y = gap; y + size <= ph; y += size + gap)
+      for (let x = page * pw + gap; x + size <= (page + 1) * pw; x += size + gap)
+        if (!taken.some((o) => x < o.x + o.w + 8 && x + size + 8 > o.x && y < o.y + (o.h || 30) + 8 && y + size + 8 > o.y)) {
+          home.pages = Math.max(home.pages || 1, page + 1);
+          return { x, y };
+        }
+    if (page > 50) return { x: gap, y: gap };
+  }
+}
+
+// every board has a spot on my boards: covers stay where you arranged them, new boards go in the first empty spot
+function syncHome() {
+  home.items = home.items.filter((it) => it.type !== "board" || findBoard(it.id));
+  boards.forEach((b) => {
+    if (!home.items.some((it) => it.type === "board" && it.id === b.id)) home.items.push({ type: "board", id: b.id, ...freeSpot(), w: 150, h: 150 });
+  });
+  if (current === home) items = home.items;
+  save();
+}
+
+// + new board: name it, then go inside a blank board
+function askNewBoard() {
+  $("new-name").value = "";
+  $("new-sheet").hidden = false;
+  $("new-name").focus();
+}
+$("add-board").addEventListener("click", askNewBoard);
+$("create-first").addEventListener("click", askNewBoard);
+$("new-sheet").addEventListener("click", (e) => { if (e.target === $("new-sheet")) $("new-sheet").hidden = true; });
+$("new-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  $("new-sheet").hidden = true;
+  const b = newBoard($("new-name").value.trim() || "untitled");
+  boards.push(b);
+  syncHome();
+  openBoard(b, true);
+});
+// esc closes whichever sheet is open
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelectorAll("#new-sheet, #send-sheet, #bg-sheet, #dl-sheet").forEach((s) => (s.hidden = true));
+});
+
+let editing = false;
+function setEditing(on) {
+  editing = on;
+  $("space").classList.toggle("editing", on);
+  $("name").readOnly = !on;
+  canvas.querySelectorAll(".text").forEach((t) => (t.contentEditable = on ? "true" : "false"));
+  if (!on) { document.activeElement.blur(); clearSelection(); }
+}
+$("edit").addEventListener("click", () => setEditing(true));
+$("done").addEventListener("click", () => setEditing(false));
+
+function openBoard(b, edit = false) {
+  const isHome = b === home;
+  current = b;
+  items = current.items;
+  $("back").hidden = isHome;
+  $("add-board").hidden = !isHome;
+  $("print").hidden = isHome;
+  $("download").hidden = isHome;
+  if (isHome) { $("edit").textContent = "arrange"; $("edit").title = ""; $("edit").removeAttribute("aria-label"); } // a word on my boards
+  else setIcon($("edit"), "edit", "edit board");
+  $("edit").classList.toggle("px-3", isHome); $("edit").classList.toggle("text-sm", isHome);
+  $("space").classList.toggle("home", isHome);
+  current.bg ||= isHome ? "cream" : "pink";
+  past = []; future = []; updateUndo();
+  selected.clear();
+  $("name").value = current.name;
+  show();
+  sizeBoard();
+  // my boards is as big as the screen it was first opened on; a board is always one A4 page
+  if (isHome && !current.pageW) { current.pageW = board.clientWidth; current.pageH = board.clientHeight; current.pages = 1; save(); }
+  if (!isHome && (current.pageW !== A4.w || current.pageH !== A4.h || current.pages !== 1)) { toA4(current); save(); }
+  zoom = fitZoom();
+  if (isHome) syncHome();
+  render(); centre();
+  setEditing(edit || (!isHome && !items.length)); // an empty board opens ready to fill
+}
+
+$("name").addEventListener("input", () => { current.name = $("name").value; save(); });
+// the board box fills the rest of the screen (a board's box stops at the bottom of its A4 page)
+function sizeBoard() {
+  let h = Math.max(300, innerHeight - board.getBoundingClientRect().top - 16);
+  if (current !== home) h = Math.min(h, Math.ceil(board.clientWidth * (A4.h / A4.w)) + 2);
+  board.style.height = h + "px";
+}
+$("back").addEventListener("click", () => openBoard(home));
+
+// ---------- drag a picture from any web page onto the board ----------
+// a web page hands over the picture's link (as html with an <img>, or as a plain link)
+function droppedSrc(dt) {
+  const html = dt.getData("text/html");
+  const m = html && html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  if (m) return m[1].replace(/&amp;/g, "&");
+  const uri = dt.getData("text/uri-list").split("\n").find((l) => l && !l.startsWith("#"));
+  return uri ? uri.trim() : null;
+}
+board.addEventListener("dragover", (e) => {
+  const t = e.dataTransfer.types;
+  if (current === home) return; // pictures go on a board, not on "my boards"
+  if (!t.includes("text/html") && !t.includes("text/uri-list") && !t.includes("Files")) return;
+  e.preventDefault();
+  board.classList.add("drop-here");
+});
+board.addEventListener("dragleave", () => board.classList.remove("drop-here"));
+board.addEventListener("drop", async (e) => {
+  board.classList.remove("drop-here");
+  if (!current || current === home) return;
+  const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
+  const src = files.length ? null : droppedSrc(e.dataTransfer);
+  if (!files.length && !src) return;
+  e.preventDefault();
+  const onto = current;
+  const r = canvas.getBoundingClientRect();
+  const px = (e.clientX - r.left) / zoom, py = (e.clientY - r.top) / zoom; // where it was dropped, in board pixels
+  // a link from a website, or copies of picture files from your computer (side by side)
+  const found = [];
+  if (src) {
+    let ratio = 1.25;
+    try { const img = await loadImg(src); ratio = img.naturalHeight / img.naturalWidth || ratio; } catch { /* keep a guess if it won't load */ }
+    found.push({ src, ratio });
+  } else for (const f of files) { try { found.push(await keepFile(f)); } catch { /* not a picture we can read */ } }
+  if (!found.length || current !== onto) return;
+  record();
+  let x = px;
+  found.forEach(({ src, ratio }, n) => {
+    const w = Math.min(Math.round(200 / closeness()), Math.floor((pageH() - 20) / ratio));
+    if (n === 0) x -= (w * found.length) / 2;
+    items.push({ type: "image", src, x: Math.round(x), y: Math.round(py - (w * ratio) / 2), w, h: Math.round(w * ratio) });
+    x += w + 12;
+  });
+  save(); render();
+});
+// a picture added by right-click lands in the middle with a guessed shape; once it loads, give it its real shape
+function guessedImage(src, n = 0) {
+  return { type: "image", src, x: Math.round((A4.w - 200) / 2) + n * 16, y: Math.round((A4.h - 250) / 2) + n * 16, w: 200, h: 250, guess: true };
+}
+function fixGuess(it) {
+  loadImg(srcOf(it.src)).then((img) => {
+    if (!it.guess) return;
+    const cy = it.y + it.h / 2;
+    it.h = Math.round(it.w * (img.naturalHeight / img.naturalWidth || 1.25));
+    it.y = Math.round(cy - it.h / 2);
+    delete it.guess;
+    save(); render();
+  }, () => { delete it.guess; save(); });
+}
+const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+
+// ---------- undo / redo ----------
+let past = [], future = [];
+const snap = () => JSON.stringify({ items: current.items, bg: current.bg });
+function record(s = snap()) {
+  past.push(s);
+  if (past.length > 100) past.shift();
+  future = [];
+  updateUndo();
+}
+function restore(s) {
+  Object.assign(current, JSON.parse(s));
+  items = current.items;
+  selected.clear();
+  save(); render(); updateUndo();
+}
+function updateUndo() {
+  $("undo").disabled = !past.length;
+  $("redo").disabled = !future.length;
+}
+$("undo").addEventListener("click", () => { if (past.length) { future.push(snap()); restore(past.pop()); } });
+$("redo").addEventListener("click", () => { if (future.length) { past.push(snap()); restore(future.pop()); } });
+
+// ---------- the board ----------
+// a board is one A4 page; my boards is a screen big, times however many pages its covers fill.
+// both are scaled to fit wherever they're shown, so nothing gets squashed in split view
+const pageW = () => current.pageW;
+const pageH = () => current.pageH;
+const fitZoom = () => Math.min(board.clientWidth / pageW(), board.clientHeight / pageH());
+const W = () => pageW() * current.pages;
+let zoom = 1;
+function sizeCanvas() {
+  canvas.style.width = W() + "px";
+  canvas.style.height = pageH() + "px";
+  canvas.style.transform = `scale(${zoom})`;
+  canvas.style.background = bgCss(current.bg);
+  zoomer.style.width = W() * zoom + "px";
+  zoomer.style.height = pageH() * zoom + "px";
+  zoomer.style.margin = "0 auto"; // the page sits in the middle of the panel
+}
+
+// keep a thing inside the board's edges (shrinking it if it's too big)
+function fit(it) {
+  const h = it.h || 30;
+  if (it.w > W()) { if (it.type !== "text") it.h = Math.round(it.h * (W() / it.w)); it.w = W(); }
+  if (it.type !== "text" && it.h > pageH()) { it.w = Math.round(it.w * (pageH() / it.h)); it.h = pageH(); }
+  it.x = Math.round(Math.min(Math.max(0, it.x), W() - it.w));
+  it.y = Math.round(Math.min(Math.max(0, it.y), pageH() - (it.h || h)));
+}
+
+// start looking at the things placed
+function centre() {
+  const bb = items.length ? bounds(items) : { x: 0, w: 0 };
+  board.scrollLeft = (bb.x + bb.w / 2) * zoom - board.clientWidth / 2;
+}
+
+
+function render() {
+  sizeCanvas();
+  canvas.innerHTML = "";
+  $("empty-home").hidden = !(current === home && !boards.length);
+  $("empty-board").hidden = current === home || items.length > 0;
+  items.forEach((it, i) => {
+    if (it.type === "board" && !findBoard(it.id)) return; // a board that's been deleted
+    fit(it);
+    const el = document.createElement("div");
+    el.className = "item";
+    el.classList.toggle("selected", selected.has(it));
+    el.dataset.i = i;
+    el.style.left = it.x + "px";
+    el.style.top = it.y + "px";
+    el.style.width = it.w + "px";
+    if (it.type === "board") {
+      const b = findBoard(it.id);
+      el.classList.add("board-item");
+      el.style.height = it.h + "px";
+      el.setAttribute("aria-label", "open " + nameOf(b));
+      el.appendChild(buildCover(b, it.w));
+    } else if (it.type === "image") {
+      if (it.guess) fixGuess(it);
+      el.style.height = it.h + "px";
+      el.innerHTML = imgTag(it.src, "board image");
+    } else {
+      const t = document.createElement("div");
+      t.className = "text";
+      if (it.fs) t.style.fontSize = it.fs + "px";
+      t.contentEditable = editing ? "true" : "false";
+      t.textContent = it.text;
+      t.addEventListener("focus", () => (typingFrom = snap()));
+      t.addEventListener("input", () => {
+        if (typingFrom) { record(typingFrom); typingFrom = null; } // one undo step per typing session
+        it.text = t.textContent; it.h = el.offsetHeight; save();
+      });
+      el.appendChild(t);
+    }
+    const x = document.createElement("button");
+    x.className = "remove";
+    x.textContent = "×";
+    x.setAttribute("aria-label", it.type === "image" ? "take off the board" : it.type === "board" ? "delete board" : "delete text");
+    el.appendChild(x);
+    const h = document.createElement("span");
+    h.className = "handle";
+    h.setAttribute("aria-label", "resize");
+    el.appendChild(h);
+    canvas.appendChild(el);
+    if (it.type === "text") { it.h = el.offsetHeight; fit(it); el.style.top = it.y + "px"; } // remember text height for the cover
+  });
+  save();
+  renderSelectBar();
+}
+let typingFrom = null;
+
+// where the middle of the current view is, in board pixels
+const viewMiddle = () => ({ x: (board.scrollLeft + board.clientWidth / 2) / zoom, y: Math.min(pageH() / 2, (board.scrollTop + board.clientHeight / 2) / zoom) });
+
+$("add-text").addEventListener("click", () => {
+  record();
+  const m = viewMiddle();
+  const k = closeness();
+  const it = { type: "text", text: "text", x: Math.round(m.x - 40 / k), y: Math.round(m.y - 15 / k), w: Math.round(160 / k), ...(k > 1.01 ? { fs: Math.round((16 / k) * 10) / 10 } : {}) };
+  items.push(it);
+  selected.clear(); selected.add(it);
+  save(); render();
+  const t = canvas.lastChild.querySelector(".text");
+  typingFrom = null; // already recorded
+  t.focus();
+  document.getSelection().selectAllChildren(t);
+});
+
+// ---------- selecting ----------
+// tap something to select it (tap more to add them), tap it again to unselect.
+// tap a selected text again to type in it. tap empty space to unselect everything.
+const selected = new Set();
+const groupOf = (it) => (it.group ? items.filter((o) => o.group === it.group) : [it]);
+function clearSelection() { selected.clear(); canvas.querySelectorAll(".item.selected").forEach((el) => el.classList.remove("selected")); renderSelectBar(); }
+function markSelected() {
+  canvas.querySelectorAll(".item").forEach((el) => el.classList.toggle("selected", selected.has(items[el.dataset.i])));
+  renderSelectBar();
+}
+// with more than one thing selected, a box goes round them all; its corner circle shrinks or grows them together
+function drawSelBox() {
+  let box = canvas.querySelector(".sel-box");
+  if (selected.size < 2 || !editing) return box?.remove();
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "sel-box";
+    box.innerHTML = `<span class="sel-handle" aria-label="resize everything selected"></span>`;
+    canvas.appendChild(box);
+  }
+  const bb = bounds([...selected]);
+  Object.assign(box.style, { left: bb.x + "px", top: bb.y + "px", width: bb.w + "px", height: bb.h + "px" });
+}
+const elOf = (it) => canvas.querySelector(`.item[data-i="${items.indexOf(it)}"]`);
+const fsOf = (it) => it.fs || 16; // text size
+function renderSelectBar() {
+  drawSelBox();
+  $("select-bar").hidden = !selected.size;
+  const sel = [...selected];
+  const allOneGroup = sel.length > 1 && sel[0].group && sel.every((it) => it.group === sel[0].group);
+  $("group").title = allOneGroup ? "ungroup" : "group";
+  $("group").setAttribute("aria-label", $("group").title);
+  $("group").setAttribute("aria-pressed", String(!!allOneGroup));
+  $("group").disabled = sel.length < 2;
+  document.querySelectorAll("[data-tidy]").forEach((b) => (b.disabled = sel.length < 2));
+}
+let skipClick = false; // a box-select ends with a click on the board; don't let it unselect
+canvas.addEventListener("click", (e) => {
+  if (skipClick) return (skipClick = false);
+  if (e.target === canvas && editing) return clearSelection();
+  const el = e.target.closest(".board-item");
+  if (el && !editing && !e.target.matches(".remove")) openBoard(findBoard(items[el.dataset.i].id));
+});
+
+// ---------- moving and resizing ----------
+let drag = null;
+let box = null; // box-select: drag on empty board to select everything the box touches
+let scaling = null; // resizing everything selected from the selection box's corner
+canvas.addEventListener("pointerdown", (e) => {
+  if (editing && e.target.matches(".sel-handle")) {
+    const sel = [...selected];
+    scaling = { before: snap(), sx: e.clientX, bb: bounds(sel), start: sel.map((it) => ({ it, x: it.x, y: it.y, w: it.w, h: it.h, fs: fsOf(it), el: elOf(it) })) };
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    return;
+  }
+  if (editing && e.target === canvas && e.button === 0) {
+    document.activeElement.blur();
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) / zoom, y = (e.clientY - r.top) / zoom;
+    const el = document.createElement("div");
+    el.className = "marquee";
+    canvas.appendChild(el);
+    box = { x, y, el, add: e.shiftKey ? new Set(selected) : new Set(), moved: false };
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    return;
+  }
+  const el = e.target.closest(".item");
+  if (!el) return;
+  const it = items[+el.dataset.i];
+  if (e.target.matches(".remove") && it.type === "board") {
+    // deleting a whole board asks first, and can't be undone
+    e.preventDefault();
+    const b = findBoard(it.id);
+    if (!confirm(`delete "${nameOf(b)}" and everything on it? this can't be undone.`)) return;
+    boards.splice(boards.indexOf(b), 1);
+    selected.delete(it);
+    past = []; future = []; updateUndo();
+    syncHome(); render();
+    return;
+  }
+  if (!editing) return;
+  if (e.target.matches(".remove")) {
+    // × takes it off the board (undo brings it back)
+    record();
+    items.splice(items.indexOf(it), 1);
+    selected.delete(it);
+    save(); render();
+    e.preventDefault();
+    return;
+  }
+  if (e.target.matches(".text") && document.activeElement === e.target) return; // already typing
+  // dragging a selected thing moves everything selected; otherwise it moves its group
+  const moving = selected.has(it) ? [...selected] : groupOf(it);
+  drag = {
+    el, it, before: snap(), resize: e.target.matches(".handle"), sx: e.clientX, sy: e.clientY, w: it.w, h: it.h, moved: false,
+    moving: moving.map((m) => ({ m, x: m.x, y: m.y, el: canvas.querySelector(`.item[data-i="${items.indexOf(m)}"]`) })),
+    bb: bounds(moving),
+  };
+  el.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (box) {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) / zoom, y = (e.clientY - r.top) / zoom;
+    const L = Math.min(x, box.x), T = Math.min(y, box.y), R = Math.max(x, box.x), B = Math.max(y, box.y);
+    if (R - L + B - T > 4) box.moved = true;
+    Object.assign(box.el.style, { left: L + "px", top: T + "px", width: R - L + "px", height: B - T + "px" });
+    selected.clear();
+    box.add.forEach((it) => selected.add(it));
+    items.forEach((it) => {
+      if (it.type === "board") return;
+      if (it.x < R && it.x + it.w > L && it.y < B && it.y + (it.h || 30) > T) groupOf(it).forEach((m) => selected.add(m));
+    });
+    markSelected();
+    return;
+  }
+  if (scaling) {
+    // scale about the box's top-left corner, keeping everything on the page
+    const { bb } = scaling;
+    let s = (bb.w + (e.clientX - scaling.sx) / zoom) / bb.w;
+    s = Math.max(20 / Math.min(...scaling.start.map((o) => o.w)), Math.min(s, (W() - bb.x) / bb.w, (pageH() - bb.y) / bb.h));
+    scaling.start.forEach(({ it, x, y, w, h, fs, el }) => {
+      it.x = Math.round(bb.x + (x - bb.x) * s); it.y = Math.round(bb.y + (y - bb.y) * s); it.w = Math.round(w * s);
+      if (it.type === "text") it.fs = Math.max(6, Math.round(fs * s * 10) / 10);
+      else it.h = Math.round(h * s);
+      if (!el) return;
+      Object.assign(el.style, { left: it.x + "px", top: it.y + "px", width: it.w + "px" });
+      if (it.type === "text") { el.style.fontSize = it.fs + "px"; it.h = el.offsetHeight; } else el.style.height = it.h + "px";
+    });
+    drawSelBox();
+    return;
+  }
+  if (!drag) return;
+  let dx = (e.clientX - drag.sx) / zoom, dy = (e.clientY - drag.sy) / zoom;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  const { el, it } = drag;
+  if (drag.resize) {
+    // grow until it touches the board's edge
+    let w = Math.max(40, Math.round(drag.w + dx));
+    w = Math.min(w, W() - it.x);
+    if (it.type !== "text") w = Math.min(w, Math.floor((pageH() - it.y) * (drag.w / drag.h)));
+    it.w = w;
+    el.style.width = it.w + "px";
+    if (it.type !== "text") { it.h = Math.round(it.w * (drag.h / drag.w)); el.style.height = it.h + "px"; }
+    else it.h = el.offsetHeight;
+  } else {
+    // keep the whole moving set inside the board
+    const bb = drag.bb;
+    dx = Math.min(Math.max(dx, -bb.x), W() - (bb.x + bb.w));
+    dy = Math.min(Math.max(dy, -bb.y), pageH() - (bb.y + bb.h));
+    drag.moving.forEach(({ m, x, y, el }) => {
+      m.x = Math.round(x + dx); m.y = Math.round(y + dy);
+      if (el) { el.style.left = m.x + "px"; el.style.top = m.y + "px"; }
+    });
+    drawSelBox();
+  }
+});
+canvas.addEventListener("pointerup", () => {
+  if (box) {
+    box.el.remove();
+    skipClick = box.moved;
+    box = null;
+    return;
+  }
+  if (scaling) {
+    record(scaling.before);
+    scaling = null;
+    save(); render();
+    return;
+  }
+  if (!drag) return;
+  const { el, it, moved, resize, before } = drag;
+  drag = null;
+  if (moved || resize) { record(before); save(); return; }
+  // a tap
+  const g = groupOf(it);
+  if (it.type === "text" && selected.has(it) && selected.size === 1) {
+    const t = el.querySelector(".text");
+    t.focus();
+    document.getSelection().collapse(t, t.childNodes.length); // cursor at the end
+    return;
+  }
+  if (selected.has(it)) g.forEach((m) => selected.delete(m));
+  else g.forEach((m) => selected.add(m));
+  markSelected();
+});
+
+// ---------- tidy up: row, grid, stack ----------
+const GAP = 12;
+document.querySelectorAll("[data-tidy]").forEach((b) =>
+  b.addEventListener("click", () => {
+    const sel = [...selected];
+    if (sel.length < 2) return;
+    record();
+    const bb = bounds(sel);
+    if (b.dataset.tidy === "row") {
+      let x = bb.x;
+      sel.sort((a, c) => a.x - c.x).forEach((it) => { it.x = x; it.y = bb.y; x += it.w + GAP; });
+    } else if (b.dataset.tidy === "grid") {
+      const cols = Math.ceil(Math.sqrt(sel.length));
+      const cellW = Math.max(...sel.map((it) => it.w));
+      sel.sort((a, c) => a.y - c.y || a.x - c.x);
+      let y = bb.y;
+      for (let r = 0; r * cols < sel.length; r++) {
+        const row = sel.slice(r * cols, r * cols + cols);
+        row.forEach((it, c) => { it.x = bb.x + c * (cellW + GAP); it.y = y; });
+        y += Math.max(...row.map((it) => it.h || 30)) + GAP;
+      }
+    } else {
+      sel.forEach((it, n) => { it.x = bb.x + n * 16; it.y = bb.y + n * 16; });
+    }
+    // if it doesn't fit on the board, shrink the whole arrangement until it does
+    const nb = bounds(sel);
+    const s = Math.min(1, W() / nb.w, pageH() / nb.h);
+    const x0 = Math.max(0, Math.min(nb.x, W() - nb.w * s));
+    const y0 = Math.max(0, Math.min(nb.y, pageH() - nb.h * s));
+    sel.forEach((it) => {
+      it.x = Math.round(x0 + (it.x - nb.x) * s);
+      it.y = Math.round(y0 + (it.y - nb.y) * s);
+      it.w = Math.round(it.w * s);
+      if (it.type !== "text") it.h = Math.round(it.h * s);
+    });
+    save(); render();
+  }),
+);
+
+// ---------- group / ungroup ----------
+$("group").addEventListener("click", () => {
+  const sel = [...selected];
+  if (sel.length < 2) return;
+  record();
+  const allOneGroup = sel[0].group && sel.every((it) => it.group === sel[0].group);
+  const id = allOneGroup ? null : "g" + Date.now();
+  sel.forEach((it) => { if (id) it.group = id; else delete it.group; });
+  save(); renderSelectBar();
+});
+
+// ---------- layers: to front / to back ----------
+function layer(toFront) {
+  if (!selected.size) return;
+  record();
+  const sel = items.filter((it) => selected.has(it)); // keep their order among themselves
+  const rest = items.filter((it) => !selected.has(it));
+  items.length = 0;
+  items.push(...(toFront ? [...rest, ...sel] : [...sel, ...rest]));
+  save(); render();
+}
+$("front").addEventListener("click", () => layer(true));
+$("to-back").addEventListener("click", () => layer(false));
+
+// ---------- move to / copy to another board ----------
+let sendMode = null;
+document.querySelectorAll("[data-send]").forEach((b) =>
+  b.addEventListener("click", () => {
+    sendMode = b.dataset.send;
+    $("send-title").textContent = sendMode === "move" ? "move to" : "copy to";
+    const others = boards.map((bd, i) => [bd, i]).filter(([bd]) => bd !== current);
+    $("send-boards").innerHTML = others.length
+      ? others.map(([bd, i]) => `<li><button data-send-to="${i}" class="min-h-11 w-full text-left">${nameOf(bd)}</button></li>`).join("")
+      : `<li class="py-2 text-sm">no other boards yet</li>`;
+    $("send-sheet").hidden = false;
+  }),
+);
+$("send-sheet").addEventListener("click", (e) => {
+  if (e.target === $("send-sheet")) return ($("send-sheet").hidden = true);
+  const b = e.target.closest("[data-send-to]");
+  if (!b) return;
+  const target = boards[b.dataset.sendTo];
+  const sel = items.filter((it) => selected.has(it) && it.type !== "board");
+  // copies get their own group ids so they don't join groups already there
+  const newIds = {};
+  const copies = sel.map((it) => {
+    const c = JSON.parse(JSON.stringify(it));
+    if (c.group) c.group = newIds[c.group] ||= "g" + Date.now() + Math.random().toString(36).slice(2, 6);
+    return c;
+  });
+  target.items.push(...copies);
+  if (sendMode === "move") {
+    record();
+    const keep = items.filter((it) => !sel.includes(it));
+    items.length = 0;
+    items.push(...keep);
+    selected.clear();
+    render();
+  }
+  save();
+  $("send-sheet").hidden = true;
+});
+
+// ---------- background ----------
+$("bgs").innerHTML = Object.keys(BGS)
+  .map((k) => `<button data-bg="${k}" class="flex flex-col items-center gap-1 text-sm"><span class="block size-14 rounded-xl border border-line" style="background:${esc(bgCss(k))}"></span>${k}</button>`)
+  .join("");
+$("open-bg").addEventListener("click", () => ($("bg-sheet").hidden = false));
+$("bg-sheet").addEventListener("click", (e) => {
+  if (e.target === $("bg-sheet")) return ($("bg-sheet").hidden = true);
+  const b = e.target.closest("[data-bg]");
+  if (!b) return;
+  record();
+  current.bg = b.dataset.bg;
+  save(); sizeCanvas();
+  $("bg-sheet").hidden = true;
+});
+
+// ---------- zoom: pinch with two fingers (or on a trackpad), or the − / + buttons ----------
+// from the whole page in view up to 4 times closer; scroll around when zoomed in
+function setZoom(z, cx = board.clientWidth / 2, cy = board.clientHeight / 2) {
+  const fz = fitZoom();
+  const min = Math.min(fz, board.clientWidth / W()); // far enough out to see every page
+  z = Math.min(fz * 4, Math.max(min, z));
+  const px = (board.scrollLeft + cx) / zoom, py = (board.scrollTop + cy) / zoom; // keep the spot between your fingers still
+  zoom = z;
+  sizeCanvas();
+  board.scrollLeft = px * zoom - cx;
+  board.scrollTop = py * zoom - cy;
+}
+// how far zoomed in you are (1 = whole page in view). New pictures and text come in at the same size
+// on screen however close you are, so a picture dropped while zoomed in isn't huge
+const closeness = () => Math.max(1, zoom / fitZoom());
+$("zoom-in").addEventListener("click", () => setZoom(zoom * 1.25));
+$("zoom-out").addEventListener("click", () => setZoom(zoom / 1.25));
+let pinch = null;
+const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+board.addEventListener("touchstart", (e) => {
+  if (e.touches.length === 2) {
+    drag = null;
+    const r = board.getBoundingClientRect();
+    pinch = { d: dist(e.touches), z: zoom, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
+  }
+}, { passive: true });
+board.addEventListener("touchmove", (e) => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  setZoom(pinch.z * (dist(e.touches) / pinch.d), pinch.cx, pinch.cy);
+}, { passive: false });
+board.addEventListener("touchend", (e) => { if (e.touches.length < 2) pinch = null; });
+board.addEventListener("wheel", (e) => {
+  if (!e.ctrlKey) return; // trackpad pinch arrives as ctrl + wheel
+  e.preventDefault();
+  const r = board.getBoundingClientRect();
+  setZoom(zoom * Math.exp(-e.deltaY / 100), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+
+// ---------- print: opens the board full size in a new tab, ready to print (or save as PDF) ----------
+$("print").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("print.html?board=" + current.id) });
+});
+
+// ---------- download pictures: one, or all of them, into a folder in Downloads ----------
+// pictures from websites download from their link (as big as the website gave them);
+// pictures from your computer download as the very file you dragged in
+const cleanName = (t) => String(t).replace(/[\\/:*?"<>|~\u0000-\u001f]/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 80);
+const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif", "image/svg+xml": "svg", "image/bmp": "bmp" };
+function fileNameFor(src, n) {
+  const fallback = `${cleanName(nameOf(current)) || "board"} ${n + 1}`;
+  if (src.startsWith("img:")) {
+    const own = fileNames.get(src);
+    if (own) return cleanName(own);
+    src = srcOf(src);
+  }
+  if (src.startsWith("data:")) return `${fallback}.${EXT[src.slice(5, src.indexOf(";"))] || "png"}`;
+  let base = "";
+  try { base = decodeURIComponent(new URL(src).pathname.split("/").pop()); } catch { /* not a normal link */ }
+  base = cleanName(base);
+  if (!base) return fallback + ".jpg";
+  return /\.(jpe?g|png|gif|webp|avif|svg|bmp)$/i.test(base) ? base : base + ".jpg";
+}
+const pics = () => current.items.filter((it) => it.type === "image");
+function openDownloads() {
+  $("dl-folder").value = cleanName(nameOf(current));
+  $("dl-ask").checked = localStorage.getItem("dlAsk") === "1";
+  $("dl-grid").innerHTML = pics().map((it, n) => `<button data-dl="${n}" title="download this one" class="dl-pic">${imgTag(it.src, "picture " + (n + 1))}</button>`).join("");
+  $("dl-all").textContent = `download all (${pics().length})`;
+  $("dl-all").disabled = !pics().length;
+  $("dl-none").hidden = !!pics().length;
+  $("dl-sheet").hidden = false;
+}
+async function downloadPics(list) {
+  const folder = cleanName($("dl-folder").value);
+  const ask = $("dl-ask").checked;
+  localStorage.setItem("dlAsk", ask ? "1" : "0");
+  const used = new Set();
+  for (const [it, n] of list) {
+    let name = fileNameFor(it.src, n);
+    // two pictures with the same name: number the second one
+    for (let k = 2; used.has(name.toLowerCase()); k++) name = name.replace(/( \(\d+\))?(\.\w+)?$/, (m, _, ext = "") => ` (${k})${ext}`);
+    used.add(name.toLowerCase());
+    try {
+      await chrome.downloads.download({ url: srcOf(it.src), filename: (folder ? folder + "/" : "") + name, saveAs: ask, conflictAction: "uniquify" });
+    } catch (err) { console.warn("couldn't download", it.src, err); }
+  }
+  $("dl-sheet").hidden = true;
+}
+$("download").addEventListener("click", openDownloads);
+$("dl-sheet").addEventListener("click", (e) => {
+  if (e.target === $("dl-sheet")) return ($("dl-sheet").hidden = true);
+  const b = e.target.closest("[data-dl]");
+  if (b) downloadPics([[pics()[+b.dataset.dl], +b.dataset.dl]]);
+});
+$("dl-all").addEventListener("click", () => downloadPics(pics().map((it, n) => [it, n])));
+
+// ---------- start ----------
+// if boards change somewhere else (right-click "add to board"), show the change
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  // a picture from your computer kept by another window
+  Object.entries(changes).forEach(([k, c]) => k.startsWith("img:") && c.newValue && localImgs.set(k, c.newValue));
+  if (!changes[KEY]) return;
+  const next = changes[KEY].newValue;
+  const json = next && stable(next);
+  if (!next || mySaves.has(json)) return mySaves.delete(json);
+  lastSaved = json;
+  ({ home, boards } = next);
+  const id = current?.id;
+  current = id === "home" ? home : findBoard(id) || home;
+  items = current.items;
+  selected.clear();
+  render();
+});
+
+load().then(() => openBoard(home));

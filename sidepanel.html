@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pinup</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=DM+Sans:wght@400;500;700&display=swap" />
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <main class="p-3">
+      <!-- one board's open space -->
+      <section id="space" data-panel="space" hidden>
+        <div class="flex items-center gap-4">
+          <button id="back" data-icon="back" title="back to my boards" class="icon-btn"></button>
+          <input id="name" placeholder="board name" aria-label="board name" class="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+          <button id="add-board" data-icon="plus" title="new board" class="icon-btn"></button>
+        </div>
+        <!-- buttons are small pictures; hover one to see what it does -->
+        <div class="flex items-center justify-between gap-2">
+          <!-- looking -->
+          <div data-view-only class="flex gap-1">
+            <button id="print" data-icon="print" title="print" class="icon-btn"></button>
+            <button id="download" data-icon="download" title="download pictures" class="icon-btn"></button>
+          </div>
+          <button data-view-only id="edit" class="icon-btn"></button>
+          <!-- editing -->
+          <button data-edit-only id="undo" data-icon="undo" title="undo" class="icon-btn"></button>
+          <button data-edit-only id="redo" data-icon="redo" title="redo" class="icon-btn"></button>
+          <button data-edit-only id="add-text" data-icon="text" title="add text" class="icon-btn"></button>
+          <button data-edit-only id="open-bg" class="min-h-11 shrink-0 px-2 text-sm">background</button>
+          <button data-edit-only id="done" data-icon="done" title="done" class="icon-btn"></button>
+        </div>
+        <div class="relative mt-2">
+          <div id="board" class="relative overflow-auto rounded-2xl border border-line">
+            <div id="zoomer" class="relative"><div id="canvas"></div></div>
+          </div>
+          <!-- zoom -->
+          <div class="absolute right-2 bottom-2 z-[5] flex gap-1">
+            <button id="zoom-out" title="zoom out" aria-label="zoom out" class="zoom-btn">−</button>
+            <button id="zoom-in" title="zoom in" aria-label="zoom in" class="zoom-btn">+</button>
+          </div>
+          <!-- no boards yet: the first thing you see -->
+          <div id="empty-home" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center" hidden>
+            <p class="font-display text-2xl">no boards yet</p>
+            <p class="text-sm text-muted">make one, give it a name, and start dragging pictures in</p>
+            <button id="create-first" class="pointer-events-auto mt-2 min-h-11 rounded-full bg-ink px-6 text-cream">+ create a board</button>
+          </div>
+          <!-- an empty board: a hint, which lets drops pass through to the board underneath -->
+          <div id="empty-board" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center text-sm text-muted" hidden>
+            <p>drag pictures here from any website or from your computer</p>
+            <p>add words with + text</p>
+          </div>
+        </div>
+
+        <!-- what you can do with the things you've selected -->
+        <div id="select-bar" data-edit-only class="fixed inset-x-0 bottom-0 z-10 flex justify-between gap-1 overflow-x-auto border-t border-line bg-cream px-2" hidden>
+          <button data-tidy="row" data-icon="row" title="line up in a row" class="icon-btn"></button>
+          <button data-tidy="grid" data-icon="grid" title="line up in a grid" class="icon-btn"></button>
+          <button data-tidy="stack" data-icon="stack" title="stack" class="icon-btn"></button>
+          <button id="group" data-icon="group" title="group" class="icon-btn"></button>
+          <button id="front" data-icon="front" title="bring to front" class="icon-btn"></button>
+          <button id="to-back" data-icon="back-layer" title="send to back" class="icon-btn"></button>
+          <button data-send="move" data-icon="move" title="move to another board" class="icon-btn"></button>
+          <button data-send="copy" data-icon="copy" title="copy to another board" class="icon-btn"></button>
+        </div>
+      </section>
+    </main>
+
+    <!-- move to / copy to another board -->
+    <div id="send-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
+      <div class="absolute inset-x-0 bottom-0 mx-auto max-w-5xl rounded-t-2xl bg-cream p-4 pb-8">
+        <p id="send-title"></p>
+        <ul id="send-boards" class="mt-2"></ul>
+      </div>
+    </div>
+
+    <!-- name a new board -->
+    <div id="new-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
+      <form id="new-form" class="absolute inset-x-0 bottom-0 mx-auto max-w-5xl rounded-t-2xl bg-cream p-4 pb-8">
+        <label for="new-name">name your board</label>
+        <div class="mt-2 flex gap-2">
+          <input id="new-name" maxlength="60" autocomplete="off" placeholder="e.g. soft glam" class="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-card px-4 outline-none" />
+          <button class="min-h-11 shrink-0 rounded-full bg-ink px-6 text-cream">create</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- download pictures: tap one, or download all -->
+    <div id="dl-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
+      <div class="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-5xl overflow-y-auto rounded-t-2xl bg-cream p-4 pb-8">
+        <p>download pictures</p>
+        <label class="mt-3 block text-sm text-muted" for="dl-folder">folder inside Downloads</label>
+        <input id="dl-folder" autocomplete="off" placeholder="(straight into Downloads)" class="mt-1 min-h-11 w-full rounded-full border border-line bg-card px-4 outline-none" />
+        <label class="mt-2 flex min-h-11 items-center gap-2 text-sm"><input id="dl-ask" type="checkbox" class="size-4 accent-ink" /> ask me where to save each one</label>
+        <p id="dl-none" class="py-4 text-sm text-muted">no pictures on this board yet</p>
+        <div id="dl-grid" class="mt-2 grid grid-cols-3 gap-2"></div>
+        <button id="dl-all" class="mt-4 min-h-11 w-full rounded-full bg-ink px-6 text-cream"></button>
+      </div>
+    </div>
+
+    <!-- board background -->
+    <div id="bg-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
+      <div class="absolute inset-x-0 bottom-0 mx-auto max-w-5xl rounded-t-2xl bg-cream p-4 pb-8">
+        <p>background</p>
+        <div id="bgs" class="mt-2 flex flex-wrap gap-3"></div>
+      </div>
+    </div>
+
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

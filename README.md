@@ -1,0 +1,68 @@
+# Pinup (Chrome extension)
+
+Keep a board open in Chrome's side panel while you browse any website. Make boards, drag pictures onto them, add words, and print them.
+
+This folder is the whole extension. It came out of the `makeup tut` app's design experiments (`prototype/experiments/feed-masonry-3.html` and `side-panel.html` there).
+
+## Try it in Chrome
+
+1. Open Chrome and go to `chrome://extensions`.
+2. Turn on **Developer mode** (switch in the top right).
+3. Click **Load unpacked** and choose this folder.
+4. Click the puzzle-piece icon in Chrome's toolbar and pin **Pinup** so its button stays visible.
+5. Click the Pinup button. Your boards open in the side panel.
+
+After you change a file, go back to `chrome://extensions` and press the ↻ reload button on the extension's card.
+
+## Using it
+
+- The panel opens on **my boards**. The first time it's empty: tap **+ create a board**, name it, and you're inside a blank board.
+- **+ new board** (top right of my boards) makes another. Every board sits on my boards as its cover. Tap one to go inside, "← back" to come out.
+- Tap the × on a board's corner to delete it (it asks first). **arrange** lets you move boards around on my boards.
+- A new or empty board opens unlocked, ready to fill.
+- **edit board** unlocks a board: drag, resize (corner circle), × to remove, + text, background, undo/redo.
+- Every board is one portrait A4 page, so it prints exactly the way it looks.
+  Tap things to select them, then use the bar at the bottom: row, grid, stack, group, to front/back, move to…, copy to….
+- **Drag a picture** from any web page, or a picture file from your computer, onto an open board and it lands where you drop it.
+- **+ text** adds words you can type into, move and resize.
+- **print** opens the board full size in a new tab with the print window. Choose **Save as PDF** there to keep a copy.
+- **download** (arrow next to print) lets you tap one picture to download it, or download all of them. They go into a folder inside Downloads named after the board (change the name, or leave it empty), or tick **ask me where to save** to pick a place.
+- **Right-click a picture** → **add to board** → pick a board (or **+ new board**). It lands in the middle of that board.
+
+## Good to know
+
+- Boards are kept in this Chrome on this computer (`chrome.storage.local`). Removing the extension deletes them.
+- Boards save as you go, so they're exactly as you left them next time.
+- Pictures from your computer are kept as a full-quality copy. Pictures from websites are kept as links, so a picture disappears from your board if the website deletes or moves it. A few sites block their pictures from showing anywhere else.
+- Fonts (DM Sans, Fraunces) load from Google Fonts, so they need internet.
+
+## Files
+
+| file | what it does |
+| --- | --- |
+| `manifest.json` | tells Chrome what the extension is and what it may use (side panel, storage, right-click menu) |
+| `background.js` | opens the side panel from the toolbar button; the right-click "add to board" menu |
+| `sidepanel.html` / `sidepanel.js` | the boards app shown in the side panel |
+| `sidepanel.css` | the built styles (made from `styles.src.css`) |
+| `print.html` / `print.js` | the print page |
+| `styles.src.css` | the style source: Tailwind plus the app's colours and the board styles |
+| `icons/` | the toolbar icons (still the old pink "mt" ones) |
+| `package.json` | only needed to rebuild the styles or make a zip |
+
+## Changing styles
+
+`sidepanel.css` is already built, so the extension works as it is. If you add or change Tailwind classes:
+
+```bash
+npm install
+```
+
+```bash
+npm run build:css
+```
+
+## Making a zip (for the Chrome Web Store, later)
+
+```bash
+npm run zip
+```
