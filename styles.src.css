@@ -66,3 +66,5 @@ button:disabled { opacity: 0.35; }
 .page-remove { pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgb(43 29 31 / 0.4); background: #fbf4f1; font-size: 13px; line-height: 19px; }
 #space:not(.editing) .page-remove { display: none; }
 #board.drop-here { outline: 2px dashed #2b1d1f; outline-offset: 2px; }
+
+.text.cursive { font-family: 'Great Vibes', cursive; font-size-adjust: 0.42; }

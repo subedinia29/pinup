@@ -174,7 +174,7 @@ function buildCover(b, size) {
       const d = document.createElement("div");
       d.style.cssText = `position:absolute;left:${it.x - bb.x}px;top:${it.y - bb.y}px;width:${it.w}px;${it.h && it.type === "image" ? `height:${it.h}px` : ""}`;
       if (it.type === "image") d.innerHTML = imgTag(it.src);
-      else { d.className = "text text-left"; d.textContent = it.text; if (it.fs) d.style.fontSize = it.fs + "px"; if (it.color) d.style.color = it.color; }
+      else { d.className = "text text-left"; d.textContent = it.text; if (it.fs) d.style.fontSize = it.fs + "px"; if (it.color) d.style.color = it.color; if (it.font === "cursive") d.classList.add("cursive"); }
       mini.appendChild(d);
     });
     box.appendChild(mini);
@@ -443,6 +443,7 @@ function render() {
       t.className = "text";
       if (it.fs) t.style.fontSize = it.fs + "px";
       if (it.color) t.style.color = it.color;
+      if (it.font === "cursive") t.classList.add("cursive");
       t.contentEditable = editing ? "true" : "false";
       t.textContent = it.text;
       t.addEventListener("focus", () => (typingFrom = snap()));
@@ -529,12 +530,27 @@ function renderSelectBar() {
   // text color: only when some text is selected; shows the first text's color
   const texts = sel.filter((it) => it.type === "text");
   $("text-color").hidden = !texts.length;
+  $("text-font").hidden = !texts.length;
+  $("text-font").setAttribute("aria-pressed", String(texts.length > 0 && texts.every((it) => it.font === "cursive")));
   if (texts.length) {
     const c = texts[0].color || "#2b1d1f";
     $("text-color-dot").style.background = c;
     $("text-color-input").value = c;
   }
 }
+// cursive on/off for the selected text (Great Vibes, bundled in fonts/)
+$("text-font").addEventListener("click", () => {
+  const texts = [...selected].filter((it) => it.type === "text");
+  if (!texts.length) return;
+  record();
+  const on = !texts.every((it) => it.font === "cursive");
+  texts.forEach((it) => {
+    if (on) it.font = "cursive"; else delete it.font;
+    const el = elOf(it)?.querySelector(".text");
+    if (el) { el.classList.toggle("cursive", on); it.h = el.offsetHeight; }
+  });
+  save(); renderSelectBar();
+});
 // pick a color: the selected text changes as you drag around the picker, one undo step per pick
 let colorPicking = false;
 $("text-color-input").addEventListener("input", (e) => {
