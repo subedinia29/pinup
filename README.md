@@ -34,7 +34,7 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 - Boards are kept in this Chrome on this computer (`chrome.storage.local`). Removing the extension deletes them.
 - Boards save as you go, so they're exactly as you left them next time.
 - Pictures from your computer are kept as a full-quality copy. Pictures from websites are kept as links, so a picture disappears from your board if the website deletes or moves it. A few sites block their pictures from showing anywhere else.
-- Fonts (DM Sans, Fraunces) load from Google Fonts, so they need internet.
+- Fonts (DM Sans, Fraunces, both SIL Open Font License) are inside the extension in `fonts/`, so nothing loads from the web.
 
 ## Files
 
@@ -46,7 +46,8 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 | `sidepanel.css` | the built styles (made from `styles.src.css`) |
 | `print.html` / `print.js` | the print page |
 | `styles.src.css` | the style source: Tailwind plus the app's colours and the board styles |
-| `icons/` | the toolbar icons (still the old pink "mt" ones) |
+| `icons/` | the Pinup icons (`pinup.svg` is the source) |
+| `fonts/` | DM Sans and Fraunces, with their licences |
 | `package.json` | only needed to rebuild the styles or make a zip |
 
 ## Changing styles

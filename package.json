@@ -1,11 +1,11 @@
 {
   "name": "pinup",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Chrome extension: a board in the side panel you drag pictures onto from any website.",
   "scripts": {
     "build:css": "tailwindcss -i styles.src.css -o sidepanel.css --minify",
-    "zip": "zip -r pinup.zip manifest.json background.js sidepanel.html sidepanel.js sidepanel.css print.html print.js icons"
+    "zip": "zip -r pinup.zip manifest.json background.js sidepanel.html sidepanel.js sidepanel.css print.html print.js icons fonts -x icons/pinup.svg"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.3",
