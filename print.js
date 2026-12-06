@@ -30,6 +30,7 @@ function bounds(list) {
 }
 // a board on "my boards" prints as its cover: its pictures zoomed out, with its name
 function cover(b, size) {
+  if (b.cover) return `<div class="cover"><img src="${esc(srcOf(b.cover))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><span class="cover-name">${esc(b.name || "untitled")}</span></div>`;
   const list = b.items.filter((it) => it.type !== "board");
   let inner = "";
   if (list.length) {
@@ -39,7 +40,7 @@ function cover(b, size) {
     inner = list.map((it) =>
       it.type === "image"
         ? `<div style="left:${ox + (it.x - bb.x) * s}px;top:${oy + (it.y - bb.y) * s}px;width:${it.w * s}px;height:${it.h * s}px"><img src="${esc(srcOf(it.src))}" alt=""></div>`
-        : `<div class="text" style="left:${ox + (it.x - bb.x) * s}px;top:${oy + (it.y - bb.y) * s}px;width:${it.w}px;${it.fs ? `font-size:${it.fs}px;` : ""}transform:scale(${s});transform-origin:0 0">${esc(it.text)}</div>`,
+        : `<div class="text" style="left:${ox + (it.x - bb.x) * s}px;top:${oy + (it.y - bb.y) * s}px;width:${it.w}px;${it.fs ? `font-size:${it.fs}px;` : ""}${it.color ? `color:${esc(it.color)};` : ""}transform:scale(${s});transform-origin:0 0">${esc(it.text)}</div>`,
     ).join("");
   }
   return `<div class="cover" style="background:${esc(bgCss(b.bg))}">${inner}<span class="cover-name">${esc(b.name || "untitled")}</span></div>`;
@@ -60,7 +61,7 @@ function cover(b, size) {
     const pos = `left:${it.x}px;top:${it.y}px;width:${it.w}px;` + (it.type !== "text" ? `height:${it.h}px;` : "");
     if (it.type === "image") return `<div style="${pos}"><img src="${esc(srcOf(it.src))}" alt=""></div>`;
     if (it.type === "board") { const inner = boards.find((x) => x.id === it.id); return inner ? `<div style="${pos}">${cover(inner, it.w)}</div>` : ""; }
-    return `<div class="text" style="${pos}${it.fs ? `font-size:${it.fs}px;` : ""}">${esc(it.text)}</div>`;
+    return `<div class="text" style="${pos}${it.fs ? `font-size:${it.fs}px;` : ""}${it.color ? `color:${esc(it.color)};` : ""}">${esc(it.text)}</div>`;
   }).join("");
   // an svg with a viewBox scales each page to fit the paper; every page shows its own slice of the board
   const total = H * sheets;

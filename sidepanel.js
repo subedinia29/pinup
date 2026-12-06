@@ -60,7 +60,10 @@ async function loadLocalImgs() {
   const all = await chrome.storage.local.get(null);
   // tidy away copies no board uses any more
   const used = new Set();
-  [home, ...boards].forEach((b) => b.items.forEach((it) => it.src?.startsWith("img:") && used.add(it.src)));
+  [home, ...boards].forEach((b) => {
+    b.items.forEach((it) => it.src?.startsWith("img:") && used.add(it.src));
+    if (b.cover?.startsWith("img:")) used.add(b.cover);
+  });
   const unused = [];
   Object.entries(all).forEach(([k, v]) => {
     if (k.startsWith("img:")) used.has(k) ? localImgs.set(k, v) : unused.push(k, "name:" + k);
@@ -109,6 +112,7 @@ const ICONS = {
   move: '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
   duplicate: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/><path d="M14 11v6M11 14h6"/>',
+  cover: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -159,7 +163,8 @@ function buildCover(b, size) {
   box.className = "cover";
   box.style.background = bgCss(b.bg);
   const list = b.items.filter((it) => it.type !== "board");
-  if (list.length) {
+  if (b.cover) box.insertAdjacentHTML("beforeend", imgTag(b.cover, "", "cover-pic")); // a chosen cover picture
+  else if (list.length) {
     const bb = bounds(list);
     const s = size / Math.max(bb.w, bb.h);
     const mini = document.createElement("div");
@@ -169,7 +174,7 @@ function buildCover(b, size) {
       const d = document.createElement("div");
       d.style.cssText = `position:absolute;left:${it.x - bb.x}px;top:${it.y - bb.y}px;width:${it.w}px;${it.h && it.type === "image" ? `height:${it.h}px` : ""}`;
       if (it.type === "image") d.innerHTML = imgTag(it.src);
-      else { d.className = "text text-left"; d.textContent = it.text; if (it.fs) d.style.fontSize = it.fs + "px"; }
+      else { d.className = "text text-left"; d.textContent = it.text; if (it.fs) d.style.fontSize = it.fs + "px"; if (it.color) d.style.color = it.color; }
       mini.appendChild(d);
     });
     box.appendChild(mini);
@@ -225,7 +230,7 @@ $("new-form").addEventListener("submit", (e) => {
 });
 // esc closes whichever sheet is open
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") document.querySelectorAll("#new-sheet, #send-sheet, #bg-sheet, #dl-sheet").forEach((s) => (s.hidden = true));
+  if (e.key === "Escape") document.querySelectorAll("#new-sheet, #send-sheet, #bg-sheet, #dl-sheet, #cover-sheet").forEach((s) => (s.hidden = true));
 });
 
 let editing = false;
@@ -248,6 +253,7 @@ function openBoard(b, edit = false) {
   $("print").hidden = isHome;
   $("download").hidden = isHome;
   $("add-page").hidden = isHome;
+  $("line-up").hidden = !isHome;
   if (isHome) { $("edit").textContent = "arrange"; $("edit").title = ""; $("edit").removeAttribute("aria-label"); } // a word on my boards
   else setIcon($("edit"), "edit", "edit board");
   $("edit").classList.toggle("px-3", isHome); $("edit").classList.toggle("text-sm", isHome);
@@ -436,6 +442,7 @@ function render() {
       const t = document.createElement("div");
       t.className = "text";
       if (it.fs) t.style.fontSize = it.fs + "px";
+      if (it.color) t.style.color = it.color;
       t.contentEditable = editing ? "true" : "false";
       t.textContent = it.text;
       t.addEventListener("focus", () => (typingFrom = snap()));
@@ -509,6 +516,8 @@ function renderSelectBar() {
   // on my boards the selection is whole boards: they can be duplicated, not moved or copied into another board
   document.querySelectorAll("[data-send]").forEach((b) => (b.hidden = current === home));
   $("duplicate").hidden = current !== home;
+  $("set-cover").hidden = current !== home;
+  $("set-cover").disabled = [...selected].filter((it) => it.type === "board").length !== 1;
   $("select-bar").hidden = !selected.size;
   const sel = [...selected];
   const allOneGroup = sel.length > 1 && sel[0].group && sel.every((it) => it.group === sel[0].group);
@@ -517,7 +526,28 @@ function renderSelectBar() {
   $("group").setAttribute("aria-pressed", String(!!allOneGroup));
   $("group").disabled = sel.length < 2;
   document.querySelectorAll("[data-tidy]").forEach((b) => (b.disabled = sel.length < 2));
+  // text color: only when some text is selected; shows the first text's color
+  const texts = sel.filter((it) => it.type === "text");
+  $("text-color").hidden = !texts.length;
+  if (texts.length) {
+    const c = texts[0].color || "#2b1d1f";
+    $("text-color-dot").style.background = c;
+    $("text-color-input").value = c;
+  }
 }
+// pick a color: the selected text changes as you drag around the picker, one undo step per pick
+let colorPicking = false;
+$("text-color-input").addEventListener("input", (e) => {
+  if (!colorPicking) { record(); colorPicking = true; }
+  const c = e.target.value;
+  [...selected].filter((it) => it.type === "text").forEach((it) => {
+    it.color = c;
+    const el = elOf(it)?.querySelector(".text");
+    if (el) el.style.color = c;
+  });
+  $("text-color-dot").style.background = c;
+});
+$("text-color-input").addEventListener("change", () => { colorPicking = false; save(); });
 let skipClick = false; // a box-select ends with a click on the board; don't let it unselect
 canvas.addEventListener("click", (e) => {
   if (skipClick) return (skipClick = false);
@@ -809,6 +839,52 @@ $("duplicate").addEventListener("click", () => {
   });
   past = []; future = []; updateUndo(); // a new board can't be undone from my boards; delete it with its ×
   syncHome(); render();
+});
+
+// ---------- my boards: line every board up in a same-size grid, oldest board first ----------
+$("line-up").addEventListener("click", () => {
+  const covers = home.items.filter((it) => it.type === "board").sort((a, b) => boards.findIndex((x) => x.id === a.id) - boards.findIndex((x) => x.id === b.id));
+  if (!covers.length) return;
+  record();
+  const size = 150, gap = 16, pw = home.pageW || 400, ph = home.pageH || 400;
+  const cols = Math.max(1, Math.floor((pw - gap) / (size + gap))), rows = Math.max(1, Math.floor((ph - gap) / (size + gap)));
+  covers.forEach((it, n) => {
+    const page = Math.floor(n / (cols * rows)), k = n % (cols * rows);
+    Object.assign(it, { x: page * pw + gap + (k % cols) * (size + gap), y: gap + Math.floor(k / cols) * (size + gap), w: size, h: size });
+  });
+  home.pages = Math.max(1, Math.ceil(covers.length / (cols * rows)));
+  selected.clear();
+  save(); render();
+});
+
+// ---------- a board's cover picture: one of its own pictures, one from your computer, or none ----------
+let coverFor = null;
+$("set-cover").addEventListener("click", () => {
+  const it = [...selected].find((s) => s.type === "board");
+  coverFor = it && findBoard(it.id);
+  if (!coverFor) return;
+  const list = coverFor.items.filter((x) => x.type === "image");
+  $("cover-grid").innerHTML = list.map((x, n) => `<button data-cover="${n}" title="use this picture" class="dl-pic${x.src === coverFor.cover ? " is-cover" : ""}">${imgTag(x.src, "picture " + (n + 1))}</button>`).join("");
+  $("cover-none-yet").hidden = !!list.length;
+  $("cover-clear").hidden = !coverFor.cover;
+  $("cover-sheet").hidden = false;
+});
+function setCover(src) {
+  if (src) coverFor.cover = src; else delete coverFor.cover;
+  $("cover-sheet").hidden = true;
+  save(); render();
+}
+$("cover-sheet").addEventListener("click", (e) => {
+  if (e.target === $("cover-sheet")) return ($("cover-sheet").hidden = true);
+  const b = e.target.closest("[data-cover]");
+  if (b) setCover(coverFor.items.filter((x) => x.type === "image")[+b.dataset.cover].src);
+});
+$("cover-clear").addEventListener("click", () => setCover(null));
+$("cover-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f || !f.type.startsWith("image/")) return;
+  try { setCover((await keepFile(f)).src); } catch (err) { console.warn("couldn't use that picture", err); }
 });
 
 // ---------- background ----------

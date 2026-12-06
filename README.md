@@ -22,7 +22,7 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 - A new or empty board opens unlocked, ready to fill.
 - **edit board** unlocks a board: drag, resize (corner circle), × to remove, + text, background, undo/redo.
 - Every board starts as one portrait A4 page. The **+ add page** button under the last page adds another A4 page below; scroll down to it. Each page has a × on its dashed line to remove it. Print puts each page on its own sheet.
-  Tap things to select them, then use the bar at the bottom: row, grid, stack, group, to front/back, move to…, copy to…. On my boards, select boards in arrange to duplicate them.
+  Tap things to select them, then use the bar at the bottom: row, grid, stack, group, to front/back, move to…, copy to…. On my boards, select boards in arrange to duplicate them. Select one board to give it a cover picture (one of its own pictures or one from your computer). The grid button in arrange lines every board back up at the same size. When text is selected, the color dot changes its color.
 - **Drag a picture** from any web page, or a picture file from your computer, onto an open board and it lands where you drop it.
 - **+ text** adds words you can type into, move and resize.
 - **print** opens the board full size in a new tab with the print window. Choose **Save as PDF** there to keep a copy.

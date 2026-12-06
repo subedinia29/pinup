@@ -32,6 +32,7 @@
           <button data-edit-only id="redo" data-icon="redo" title="redo" class="icon-btn"></button>
           <button data-edit-only id="add-text" data-icon="text" title="add text" class="icon-btn"></button>
           <button data-edit-only id="open-bg" class="min-h-11 shrink-0 px-2 text-sm">background</button>
+          <button data-edit-only id="line-up" data-icon="grid" title="line boards up in a grid" class="icon-btn"></button>
           <button data-edit-only id="done" data-icon="done" title="done" class="icon-btn"></button>
         </div>
         <div class="relative mt-2">
@@ -64,11 +65,13 @@
           <button data-tidy="grid" data-icon="grid" title="line up in a grid" class="icon-btn"></button>
           <button data-tidy="stack" data-icon="stack" title="stack" class="icon-btn"></button>
           <button id="group" data-icon="group" title="group" class="icon-btn"></button>
+          <label id="text-color" title="text color" class="icon-btn relative cursor-pointer"><span id="text-color-dot" class="block h-5 w-5 rounded-full border border-line"></span><input id="text-color-input" type="color" aria-label="text color" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></label>
           <button id="front" data-icon="front" title="bring to front" class="icon-btn"></button>
           <button id="to-back" data-icon="back-layer" title="send to back" class="icon-btn"></button>
           <button data-send="move" data-icon="move" title="move to another board" class="icon-btn"></button>
           <button data-send="copy" data-icon="copy" title="copy to another board" class="icon-btn"></button>
           <button id="duplicate" data-icon="duplicate" title="duplicate board" class="icon-btn"></button>
+          <button id="set-cover" data-icon="cover" title="cover picture" class="icon-btn"></button>
         </div>
       </section>
     </main>
@@ -103,6 +106,19 @@
         <div id="dl-grid" class="mt-2 grid grid-cols-3 gap-2"></div>
         <button id="dl-all" class="mt-4 min-h-11 w-full rounded-full bg-ink px-6 text-cream"></button>
         <p id="dl-note" class="mt-2 text-center text-sm text-muted" hidden></p>
+      </div>
+    </div>
+
+    <!-- a board's cover picture on my boards -->
+    <div id="cover-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
+      <div class="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-5xl overflow-y-auto rounded-t-2xl bg-cream p-4 pb-8">
+        <p>cover picture</p>
+        <p id="cover-none-yet" class="py-2 text-sm text-muted" hidden>no pictures on this board yet</p>
+        <div id="cover-grid" class="mt-2 grid grid-cols-3 gap-2"></div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <label class="flex min-h-11 cursor-pointer items-center rounded-full bg-ink px-5 text-sm text-cream">from your computer<input id="cover-file" type="file" accept="image/*" class="hidden" /></label>
+          <button id="cover-clear" class="min-h-11 rounded-full border border-line px-5 text-sm">no cover picture</button>
+        </div>
       </div>
     </div>
 
