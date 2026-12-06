@@ -22,7 +22,7 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 - A new or empty board opens unlocked, ready to fill.
 - **edit board** unlocks a board: drag, resize (corner circle), × to remove, + text, background, undo/redo.
 - Every board is one portrait A4 page, so it prints exactly the way it looks.
-  Tap things to select them, then use the bar at the bottom: row, grid, stack, group, to front/back, move to…, copy to….
+  Tap things to select them, then use the bar at the bottom: row, grid, stack, group, to front/back, move to…, copy to…. On my boards, select boards in arrange to duplicate them.
 - **Drag a picture** from any web page, or a picture file from your computer, onto an open board and it lands where you drop it.
 - **+ text** adds words you can type into, move and resize.
 - **print** opens the board full size in a new tab with the print window. Choose **Save as PDF** there to keep a copy.

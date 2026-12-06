@@ -108,6 +108,7 @@ const ICONS = {
   "back-layer": `<rect x="9" y="9" width="12" height="12" rx="1" fill="currentColor"/><rect x="3" y="3" width="12" height="12" rx="1" fill="${CREAM}"/>`,
   move: '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+  duplicate: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/><path d="M14 11v6M11 14h6"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -492,6 +493,9 @@ const elOf = (it) => canvas.querySelector(`.item[data-i="${items.indexOf(it)}"]`
 const fsOf = (it) => it.fs || 16; // text size
 function renderSelectBar() {
   drawSelBox();
+  // on my boards the selection is whole boards: they can be duplicated, not moved or copied into another board
+  document.querySelectorAll("[data-send]").forEach((b) => (b.hidden = current === home));
+  $("duplicate").hidden = current !== home;
   $("select-bar").hidden = !selected.size;
   const sel = [...selected];
   const allOneGroup = sel.length > 1 && sel[0].group && sel.every((it) => it.group === sel[0].group);
@@ -755,6 +759,20 @@ $("send-sheet").addEventListener("click", (e) => {
   }
   save();
   $("send-sheet").hidden = true;
+});
+
+// ---------- duplicate boards (on my boards) ----------
+$("duplicate").addEventListener("click", () => {
+  const picked = [...selected].filter((it) => it.type === "board").map((it) => findBoard(it.id)).filter(Boolean);
+  if (!picked.length) return;
+  selected.clear();
+  picked.forEach((b) => {
+    const copy = JSON.parse(JSON.stringify(b)); // pictures from your computer are shared by both boards, not copied twice
+    Object.assign(copy, { id: newId(), name: nameOf(b) + " copy", created: Date.now() });
+    boards.push(copy);
+  });
+  past = []; future = []; updateUndo(); // a new board can't be undone from my boards; delete it with its ×
+  syncHome(); render();
 });
 
 // ---------- background ----------
