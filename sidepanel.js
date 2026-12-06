@@ -109,7 +109,6 @@ const ICONS = {
   move: '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
   duplicate: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/><path d="M14 11v6M11 14h6"/>',
-  "add-page": '<path d="M7 3h7l4 4v14H7z"/><path d="M12.5 11v6M9.5 14h6"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -248,6 +247,7 @@ function openBoard(b, edit = false) {
   $("add-board").hidden = !isHome;
   $("print").hidden = isHome;
   $("download").hidden = isHome;
+  $("add-page").hidden = isHome;
   if (isHome) { $("edit").textContent = "arrange"; $("edit").title = ""; $("edit").removeAttribute("aria-label"); } // a word on my boards
   else setIcon($("edit"), "edit", "edit board");
   $("edit").classList.toggle("px-3", isHome); $("edit").classList.toggle("text-sm", isHome);
@@ -274,7 +274,7 @@ $("name").addEventListener("input", () => { current.name = $("name").value; save
 // the board box fills the rest of the screen (a board's box stops at the bottom of its A4 page)
 function sizeBoard() {
   let h = Math.max(300, innerHeight - board.getBoundingClientRect().top - 16);
-  if (current !== home && (current.pages || 1) === 1) h = Math.min(h, Math.ceil(board.clientWidth * (A4.h / A4.w)) + 2);
+  if (current !== home && (current.pages || 1) === 1) h = Math.min(h, Math.ceil(board.clientWidth * (A4.h / A4.w)) + 2 + ADD_PAGE_SPACE);
   board.style.height = h + "px";
 }
 $("back").addEventListener("click", () => openBoard(home));
@@ -367,7 +367,8 @@ $("redo").addEventListener("click", () => { if (future.length) { past.push(snap(
 // both are scaled to fit wherever they're shown, so nothing gets squashed in split view
 const pageW = () => current.pageW;
 const pageH = () => current.pageH;
-const fitZoom = () => Math.min(board.clientWidth / pageW(), board.clientHeight / pageH());
+const ADD_PAGE_SPACE = 56; // room under a board's last page for its "+ add page" button
+const fitZoom = () => Math.min(board.clientWidth / pageW(), (board.clientHeight - (current === home ? 0 : ADD_PAGE_SPACE)) / pageH());
 // my boards grows sideways (pages of covers); a board grows downwards (A4 pages you add)
 const W = () => pageW() * (current === home ? current.pages || 1 : 1);
 const H = () => pageH() * (current === home ? 1 : current.pages || 1);

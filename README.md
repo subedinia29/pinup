@@ -21,7 +21,7 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 - Tap the × on a board's corner to delete it (it asks first). **arrange** lets you move boards around on my boards.
 - A new or empty board opens unlocked, ready to fill.
 - **edit board** unlocks a board: drag, resize (corner circle), × to remove, + text, background, undo/redo.
-- Every board starts as one portrait A4 page. While editing, the **add page** button (page with a +) adds another A4 page below; scroll down to it. Each page has a × on its dashed line to remove it. Print puts each page on its own sheet.
+- Every board starts as one portrait A4 page. The **+ add page** button under the last page adds another A4 page below; scroll down to it. Each page has a × on its dashed line to remove it. Print puts each page on its own sheet.
   Tap things to select them, then use the bar at the bottom: row, grid, stack, group, to front/back, move to…, copy to…. On my boards, select boards in arrange to duplicate them.
 - **Drag a picture** from any web page, or a picture file from your computer, onto an open board and it lands where you drop it.
 - **+ text** adds words you can type into, move and resize.
