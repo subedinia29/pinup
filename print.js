@@ -54,9 +54,8 @@ function cover(b, size) {
   if (!b) return (document.getElementById("note").textContent = "board not found");
   document.title = (b.name || "untitled") + " · print";
   document.getElementById("note").textContent = b.name || "untitled";
-  // my boards is pages side by side on one sheet; a board's A4 pages each get their own sheet
-  const isHome = b === home;
-  const W = b.pageW * (isHome ? b.pages || 1 : 1), H = b.pageH, sheets = isHome ? 1 : b.pages || 1;
+  // each page (of a board or of my boards) gets its own sheet
+  const W = b.pageW, H = b.pageH, sheets = b.pages || 1;
   const items = b.items.map((it) => {
     const pos = `left:${it.x}px;top:${it.y}px;width:${it.w}px;` + (it.type !== "text" ? `height:${it.h}px;` : "");
     if (it.type === "image") return `<div style="${pos}"><img src="${esc(srcOf(it.src))}" alt=""></div>`;

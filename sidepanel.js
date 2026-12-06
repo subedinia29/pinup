@@ -32,6 +32,16 @@ function save() {
   if (mySaves.size > 50) mySaves.delete(mySaves.values().next().value);
   chrome.storage.local.set({ [KEY]: JSON.parse(json) });
 }
+// my boards used to grow sideways a screen at a time; now it grows downward like a board
+function homeDownward() {
+  if (home.down) return;
+  const pw = home.pageW, ph = home.pageH;
+  if (pw && ph) home.items.forEach((it) => {
+    const page = Math.floor(it.x / pw);
+    if (page > 0) { it.x -= page * pw; it.y += page * ph; home.pages = Math.max(home.pages || 1, page + 1); }
+  });
+  home.down = true;
+}
 async function load() {
   const data = (await chrome.storage.local.get(KEY))[KEY];
   if (data) ({ home, boards } = data);
@@ -41,6 +51,7 @@ async function load() {
     boards = [];
   }
   boards.forEach((b) => (b.id ||= newId()));
+  homeDownward();
   // pictures left in the old "unplaced" pile go onto their board, in the middle
   [home, ...boards].forEach((b) => {
     (b.unplaced || []).forEach((u, n) => b.items.push(guessedImage(u.src, n)));
@@ -191,8 +202,8 @@ function freeSpot(size = 150) {
   const gap = 16, pw = home.pageW || 400, ph = home.pageH || 400;
   const taken = home.items;
   for (let page = 0; ; page++) {
-    for (let y = gap; y + size <= ph; y += size + gap)
-      for (let x = page * pw + gap; x + size <= (page + 1) * pw; x += size + gap)
+    for (let y = page * ph + gap; y + size <= (page + 1) * ph; y += size + gap)
+      for (let x = gap; x + size <= pw; x += size + gap)
         if (!taken.some((o) => x < o.x + o.w + 8 && x + size + 8 > o.x && y < o.y + (o.h || 30) + 8 && y + size + 8 > o.y)) {
           home.pages = Math.max(home.pages || 1, page + 1);
           return { x, y };
@@ -376,8 +387,8 @@ const pageH = () => current.pageH;
 const ADD_PAGE_SPACE = 56; // room under a board's last page for its "+ add page" button
 const fitZoom = () => Math.min(board.clientWidth / pageW(), (board.clientHeight - (current === home ? 0 : ADD_PAGE_SPACE)) / pageH());
 // my boards grows sideways (pages of covers); a board grows downwards (A4 pages you add)
-const W = () => pageW() * (current === home ? current.pages || 1 : 1);
-const H = () => pageH() * (current === home ? 1 : current.pages || 1);
+const W = () => pageW();
+const H = () => pageH() * (current.pages || 1);
 let zoom = 1;
 function sizeCanvas() {
   canvas.style.width = W() + "px";
@@ -883,13 +894,21 @@ $("line-up").addEventListener("click", () => {
   const covers = home.items.filter((it) => it.type === "board").sort((a, b) => boards.findIndex((x) => x.id === a.id) - boards.findIndex((x) => x.id === b.id));
   if (!covers.length) return;
   record();
-  const size = 150, gap = 16, pw = home.pageW || 400, ph = home.pageH || 400;
-  const cols = Math.max(1, Math.floor((pw - gap) / (size + gap))), rows = Math.max(1, Math.floor((ph - gap) / (size + gap)));
-  covers.forEach((it, n) => {
-    const page = Math.floor(n / (cols * rows)), k = n % (cols * rows);
-    Object.assign(it, { x: page * pw + gap + (k % cols) * (size + gap), y: gap + Math.floor(k / cols) * (size + gap), w: size, h: size });
-  });
-  home.pages = Math.max(1, Math.ceil(covers.length / (cols * rows)));
+  // as many columns as fit across (at least 2, shrinking the covers on a narrow panel), then on down
+  const gap = 16, pw = home.pageW || 400, ph = home.pageH || 400;
+  const cols = Math.max(2, Math.floor((pw - gap) / (150 + gap)));
+  const size = Math.min(150, Math.floor((pw - gap * (cols + 1)) / cols));
+  covers.forEach((it, n) => Object.assign(it, { x: gap + (n % cols) * (size + gap), y: gap + Math.floor(n / cols) * (size + gap), w: size, h: size }));
+  // other things on my boards (notes, pictures) move below the grid so nothing overlaps
+  const bottom = gap + Math.ceil(covers.length / cols) * (size + gap);
+  const others = home.items.filter((it) => it.type !== "board");
+  if (others.length) {
+    const top = Math.min(...others.map((it) => it.y));
+    if (top < bottom) others.forEach((it) => (it.y += bottom - top));
+  }
+  const lowest = Math.max(bottom, ...home.items.map((it) => it.y + (it.h || 30) + gap));
+  home.pages = Math.max(1, Math.ceil(lowest / ph));
+  board.scrollTo({ top: 0, left: 0 });
   selected.clear();
   save(); render();
 });
@@ -1096,6 +1115,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (!next || mySaves.has(json)) return mySaves.delete(json);
   lastSaved = json;
   ({ home, boards } = next);
+  homeDownward();
   const id = current?.id;
   current = id === "home" ? home : findBoard(id) || home;
   items = current.items;
