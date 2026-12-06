@@ -201,21 +201,23 @@ function buildCover(b, size) {
 // my boards is always two columns of covers: each cover is half the width, less the gaps
 const HOME_GAP = 16;
 const coverSize = () => Math.floor(((home.pageW || 400) - HOME_GAP * 3) / 2);
-function freeSpot(size = coverSize()) {
+// spot n in the grid: down the left column until the page is full, then down the right column, then the next page
+function gridSpot(n, size = coverSize()) {
   const gap = HOME_GAP, ph = home.pageH || 400;
+  const rows = Math.max(1, Math.floor((ph - gap) / (size + gap)));
+  const page = Math.floor(n / (rows * 2)), k = n % (rows * 2);
+  return { x: gap + Math.floor(k / rows) * (size + gap), y: page * ph + gap + (k % rows) * (size + gap), page };
+}
+function freeSpot(size = coverSize()) {
   const taken = home.items;
-  // first open cell in the two-column grid, row by row, straight down across page edges
-  for (let row = 0; row < 2000; row++) {
-    const y = gap + row * (size + gap);
-    for (let col = 0; col < 2; col++) {
-      const x = gap + col * (size + gap);
-      if (!taken.some((o) => x < o.x + o.w + 8 && x + size + 8 > o.x && y < o.y + (o.h || 30) + 8 && y + size + 8 > o.y)) {
-        home.pages = Math.max(home.pages || 1, Math.ceil((y + size + gap) / ph));
-        return { x, y };
-      }
+  for (let n = 0; n < 4000; n++) {
+    const { x, y, page } = gridSpot(n, size);
+    if (!taken.some((o) => x < o.x + o.w + 8 && x + size + 8 > o.x && y < o.y + (o.h || 30) + 8 && y + size + 8 > o.y)) {
+      home.pages = Math.max(home.pages || 1, page + 1);
+      return { x, y };
     }
   }
-  return { x: gap, y: gap };
+  return { x: HOME_GAP, y: HOME_GAP };
 }
 
 // every board has a spot on my boards: covers stay where you arranged them, new boards go in the first empty spot
@@ -900,11 +902,11 @@ $("line-up").addEventListener("click", () => {
   const covers = home.items.filter((it) => it.type === "board").sort((a, b) => boards.findIndex((x) => x.id === a.id) - boards.findIndex((x) => x.id === b.id));
   if (!covers.length) return;
   record();
-  // always two columns, filling the width, then on down
-  const gap = HOME_GAP, ph = home.pageH || 400, cols = 2, size = coverSize();
-  covers.forEach((it, n) => Object.assign(it, { x: gap + (n % cols) * (size + gap), y: gap + Math.floor(n / cols) * (size + gap), w: size, h: size }));
+  // always two columns, filling the width: left column down the page first, then the right
+  const gap = HOME_GAP, ph = home.pageH || 400, size = coverSize();
+  covers.forEach((it, n) => { const { x, y } = gridSpot(n, size); Object.assign(it, { x, y, w: size, h: size }); });
   // other things on my boards (notes, pictures) move below the grid so nothing overlaps
-  const bottom = gap + Math.ceil(covers.length / cols) * (size + gap);
+  const bottom = Math.max(...covers.map((it) => it.y + size + gap));
   const others = home.items.filter((it) => it.type !== "board");
   if (others.length) {
     const top = Math.min(...others.map((it) => it.y));
