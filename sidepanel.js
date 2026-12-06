@@ -531,6 +531,7 @@ function renderSelectBar() {
   const texts = sel.filter((it) => it.type === "text");
   $("text-color").hidden = !texts.length;
   $("text-font").hidden = !texts.length;
+  $("text-smaller").hidden = $("text-bigger").hidden = !texts.length;
   $("text-font").setAttribute("aria-pressed", String(texts.length > 0 && texts.every((it) => it.font === "cursive")));
   if (texts.length) {
     const c = texts[0].color || "#2b1d1f";
@@ -538,6 +539,26 @@ function renderSelectBar() {
     $("text-color-input").value = c;
   }
 }
+// smaller / bigger text: steps of about 20%, between 6px and 400px
+document.querySelectorAll("[data-size]").forEach((btn) => btn.addEventListener("click", () => {
+  const texts = [...selected].filter((it) => it.type === "text");
+  if (!texts.length) return;
+  record();
+  const k = +btn.dataset.size > 0 ? 1.2 : 1 / 1.2;
+  texts.forEach((it) => {
+    it.fs = Math.min(400, Math.max(6, Math.round(fsOf(it) * k * 10) / 10));
+    const el = elOf(it);
+    const t = el?.querySelector(".text");
+    if (t) {
+      t.style.fontSize = it.fs + "px";
+      // widen the box with the text so words don't wrap one per line
+      it.w = Math.max(it.w, Math.min(W() - it.x, Math.round(it.w * k)));
+      if (k > 1) el.style.width = it.w + "px";
+      it.h = t.offsetHeight;
+    }
+  });
+  save(); drawSelBox();
+}));
 // cursive on/off for the selected text (Great Vibes, bundled in fonts/)
 $("text-font").addEventListener("click", () => {
   const texts = [...selected].filter((it) => it.type === "text");
