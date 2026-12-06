@@ -94,12 +94,13 @@
     <div id="dl-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
       <div class="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-5xl overflow-y-auto rounded-t-2xl bg-cream p-4 pb-8">
         <p>download pictures</p>
-        <label class="mt-3 block text-sm text-muted" for="dl-folder">folder inside Downloads</label>
+        <label class="mt-3 block text-sm text-muted" for="dl-folder">folder name (inside Downloads)</label>
         <input id="dl-folder" autocomplete="off" placeholder="(straight into Downloads)" class="mt-1 min-h-11 w-full rounded-full border border-line bg-card px-4 outline-none" />
-        <label class="mt-2 flex min-h-11 items-center gap-2 text-sm"><input id="dl-ask" type="checkbox" class="size-4 accent-ink" /> ask me where to save each one</label>
+        <label class="mt-2 flex min-h-11 items-center gap-2 text-sm"><input id="dl-ask" type="checkbox" class="size-4 accent-ink" /> ask me where to save</label>
         <p id="dl-none" class="py-4 text-sm text-muted">no pictures on this board yet</p>
         <div id="dl-grid" class="mt-2 grid grid-cols-3 gap-2"></div>
         <button id="dl-all" class="mt-4 min-h-11 w-full rounded-full bg-ink px-6 text-cream"></button>
+        <p id="dl-note" class="mt-2 text-center text-sm text-muted" hidden></p>
       </div>
     </div>
 
@@ -112,6 +113,7 @@
     </div>
 
 
+    <script src="zip.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

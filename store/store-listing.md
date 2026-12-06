@@ -21,7 +21,7 @@ Everything to paste into the developer dashboard. The files sit in this folder.
   • Zoom in for detail
   • Pastel pink, blue, yellow or green backgrounds, or a cork board
   • Every board is an A4 page, so it prints just the way it looks
-  • Download one picture or all of a board's pictures into a folder
+  • Download one picture, or all of a board's pictures as one .zip
   • Boards save as you go and stay on your computer
 
   No account, no ads, and nothing is sent anywhere.
@@ -42,6 +42,7 @@ Everything to paste into the developer dashboard. The files sit in this folder.
   - **unlimitedStorage:** Pictures dragged in from your computer are kept at full quality on your computer, which can go past the default storage limit.
   - **contextMenus:** Adds "add to board" when you right-click a picture on a website, so you can send it to one of your boards.
   - **downloads:** Saves a board's pictures into a folder in Downloads when you press download.
+  - **Host permission `<all_urls>` (optional, asked only when needed):** When you press "download all", Pinup reads the pictures on your board from the websites they came from so it can pack them into one .zip file. Chrome asks you first, and Pinup reads nothing else.
 
 - **Remote code:** No, I am not using remote code. Everything, including the fonts, is inside the package.
 

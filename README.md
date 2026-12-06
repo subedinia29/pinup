@@ -26,7 +26,7 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 - **Drag a picture** from any web page, or a picture file from your computer, onto an open board and it lands where you drop it.
 - **+ text** adds words you can type into, move and resize.
 - **print** opens the board full size in a new tab with the print window. Choose **Save as PDF** there to keep a copy.
-- **download** (arrow next to print) lets you tap one picture to download it, or download all of them. They go into a folder inside Downloads named after the board (change the name, or leave it empty), or tick **ask me where to save** to pick a place.
+- **download** (arrow next to print) lets you tap one picture to download it into a folder inside Downloads named after the board, or **download all** as one .zip. The first time, Chrome asks to let Pinup read pictures from websites (an optional permission) so it can pack them; pictures it can't get are listed so you can tap them one by one. Tick **ask me where to save** to pick a place.
 - **Right-click a picture** → **add to board** → pick a board (or **+ new board**). It lands in the middle of that board.
 
 ## Good to know
@@ -45,6 +45,7 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 | `sidepanel.html` / `sidepanel.js` | the boards app shown in the side panel |
 | `sidepanel.css` | the built styles (made from `styles.src.css`) |
 | `print.html` / `print.js` | the print page |
+| `zip.js` | makes the .zip for download all |
 | `styles.src.css` | the style source: Tailwind plus the app's colours and the board styles |
 | `icons/` | the Pinup icons (`pinup.svg` is the source) |
 | `fonts/` | DM Sans and Fraunces, with their licences |

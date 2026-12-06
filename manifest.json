@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pinup",
+  "short_name": "Pinup",
   "version": "1.0.0",
   "description": "A moodboard beside any website: drag in pictures from the web or your computer, add text, arrange, print and download.",
   "permissions": [
@@ -9,6 +10,9 @@
     "unlimitedStorage",
     "downloads",
     "contextMenus"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
   ],
   "action": {
     "default_title": "Open Pinup",
@@ -30,6 +34,5 @@
   },
   "background": {
     "service_worker": "background.js"
-  },
-  "short_name": "Pinup"
+  }
 }

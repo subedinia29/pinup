@@ -834,7 +834,7 @@ $("print").addEventListener("click", () => {
   chrome.tabs.create({ url: chrome.runtime.getURL("print.html?board=" + current.id) });
 });
 
-// ---------- download pictures: one, or all of them, into a folder in Downloads ----------
+// ---------- download pictures: one into a folder in Downloads, or all of them as one .zip ----------
 // pictures from websites download from their link (as big as the website gave them);
 // pictures from your computer download as the very file you dragged in
 const cleanName = (t) => String(t).replace(/[\\/:*?"<>|~\u0000-\u001f]/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 80);
@@ -858,34 +858,82 @@ function openDownloads() {
   $("dl-folder").value = cleanName(nameOf(current));
   $("dl-ask").checked = localStorage.getItem("dlAsk") === "1";
   $("dl-grid").innerHTML = pics().map((it, n) => `<button data-dl="${n}" title="download this one" class="dl-pic">${imgTag(it.src, "picture " + (n + 1))}</button>`).join("");
-  $("dl-all").textContent = `download all (${pics().length})`;
+  $("dl-all").textContent = `download all (${pics().length}) as one .zip`;
+  $("dl-note").hidden = true;
   $("dl-all").disabled = !pics().length;
   $("dl-none").hidden = !!pics().length;
   $("dl-sheet").hidden = false;
 }
-async function downloadPics(list) {
-  const folder = cleanName($("dl-folder").value);
-  const ask = $("dl-ask").checked;
-  localStorage.setItem("dlAsk", ask ? "1" : "0");
+// file names for a list of pictures, numbering any that would clash
+function namesFor(list) {
   const used = new Set();
-  for (const [it, n] of list) {
+  return list.map(([it, n]) => {
     let name = fileNameFor(it.src, n);
-    // two pictures with the same name: number the second one
     for (let k = 2; used.has(name.toLowerCase()); k++) name = name.replace(/( \(\d+\))?(\.\w+)?$/, (m, _, ext = "") => ` (${k})${ext}`);
     used.add(name.toLowerCase());
-    try {
-      await chrome.downloads.download({ url: srcOf(it.src), filename: (folder ? folder + "/" : "") + name, saveAs: ask, conflictAction: "uniquify" });
-    } catch (err) { console.warn("couldn't download", it.src, err); }
-  }
+    return name;
+  });
+}
+const dlSettings = () => {
+  const ask = $("dl-ask").checked;
+  localStorage.setItem("dlAsk", ask ? "1" : "0");
+  return { folder: cleanName($("dl-folder").value), ask };
+};
+async function downloadOne(it, n) {
+  const { folder, ask } = dlSettings();
+  const [name] = namesFor([[it, n]]);
+  try {
+    await chrome.downloads.download({ url: srcOf(it.src), filename: (folder ? folder + "/" : "") + name, saveAs: ask, conflictAction: "uniquify" });
+  } catch (err) { console.warn("couldn't download", it.src, err); }
   $("dl-sheet").hidden = true;
+}
+// download all: fetch every picture, pack them into one .zip, save that (so Chrome asks once at most).
+// reading pictures from websites needs Chrome's ok, asked for the first time only
+async function downloadAll() {
+  const { folder, ask } = dlSettings();
+  const list = pics().map((it, n) => [it, n]);
+  const names = namesFor(list);
+  const btn = $("dl-all"), note = $("dl-note");
+  btn.disabled = true;
+  const files = [], failed = [];
+  for (let i = 0; i < list.length; i++) {
+    btn.textContent = `packing ${i + 1} of ${list.length}…`;
+    const src = srcOf(list[i][0].src);
+    try {
+      const res = await fetch(src, { credentials: "omit" });
+      if (!res.ok) throw new Error(res.status);
+      files.push({ name: names[i], bytes: new Uint8Array(await res.arrayBuffer()) });
+    } catch (err) { console.warn("couldn't get", src, err); failed.push(names[i]); }
+  }
+  if (files.length) {
+    const url = URL.createObjectURL(makeZip(files));
+    try {
+      await chrome.downloads.download({ url, filename: (folder || cleanName(nameOf(current)) || "pinup") + ".zip", saveAs: ask, conflictAction: "uniquify" });
+    } catch (err) { console.warn("couldn't save the zip", err); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  btn.disabled = false;
+  btn.textContent = `download all (${list.length}) as one .zip`;
+  if (failed.length) {
+    note.textContent = files.length
+      ? `${failed.length} picture${failed.length > 1 ? "s" : ""} couldn't be added (the website wouldn't share ${failed.length > 1 ? "them" : "it"}). Tap ${failed.length > 1 ? "them" : "it"} above to download on ${failed.length > 1 ? "their" : "its"} own.`
+      : "Chrome didn't let Pinup read these pictures. Tap each one above to download it on its own.";
+    note.hidden = false;
+  } else $("dl-sheet").hidden = true;
 }
 $("download").addEventListener("click", openDownloads);
 $("dl-sheet").addEventListener("click", (e) => {
   if (e.target === $("dl-sheet")) return ($("dl-sheet").hidden = true);
   const b = e.target.closest("[data-dl]");
-  if (b) downloadPics([[pics()[+b.dataset.dl], +b.dataset.dl]]);
+  if (b) downloadOne(pics()[+b.dataset.dl], +b.dataset.dl);
 });
-$("dl-all").addEventListener("click", () => downloadPics(pics().map((it, n) => [it, n])));
+$("dl-all").addEventListener("click", () => {
+  const needsWeb = pics().some((it) => !srcOf(it.src).startsWith("data:"));
+  if (!needsWeb) return downloadAll();
+  // ask straight away, while it's still the click (Chrome only shows the question then).
+  // even without the ok, pictures from sites that share them still go in
+  chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false).then(() => downloadAll());
+});
 
 // ---------- start ----------
 // if boards change somewhere else (right-click "add to board"), show the change
