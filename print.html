@@ -9,7 +9,8 @@
       body { margin: 0; padding: 16px; background: #fbf4f1; color: #2b1d1f; font-family: "DM Sans", system-ui, sans-serif; }
       .bar { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; font-size: 14px; }
       .bar button { font: inherit; background: none; border: 1px solid #eedfe1; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
-      svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 80px); }
+      svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 80px); margin-bottom: 16px; }
+      svg + svg { break-before: page; }
       .sheet { position: relative; overflow: hidden; }
       .sheet > div { position: absolute; }
       .sheet img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -20,7 +21,7 @@
       @media print {
         body { padding: 0; background: none; }
         .bar { display: none; }
-        svg { max-height: none; }
+        svg { max-height: none; margin: 0; }
       }
     </style>
   </head>

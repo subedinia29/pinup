@@ -53,18 +53,21 @@ function cover(b, size) {
   if (!b) return (document.getElementById("note").textContent = "board not found");
   document.title = (b.name || "untitled") + " · print";
   document.getElementById("note").textContent = b.name || "untitled";
-  const W = b.pageW * (b.pages || 1), H = b.pageH;
+  // my boards is pages side by side on one sheet; a board's A4 pages each get their own sheet
+  const isHome = b === home;
+  const W = b.pageW * (isHome ? b.pages || 1 : 1), H = b.pageH, sheets = isHome ? 1 : b.pages || 1;
   const items = b.items.map((it) => {
     const pos = `left:${it.x}px;top:${it.y}px;width:${it.w}px;` + (it.type !== "text" ? `height:${it.h}px;` : "");
     if (it.type === "image") return `<div style="${pos}"><img src="${esc(srcOf(it.src))}" alt=""></div>`;
     if (it.type === "board") { const inner = boards.find((x) => x.id === it.id); return inner ? `<div style="${pos}">${cover(inner, it.w)}</div>` : ""; }
     return `<div class="text" style="${pos}${it.fs ? `font-size:${it.fs}px;` : ""}">${esc(it.text)}</div>`;
   }).join("");
-  // an svg with a viewBox scales the whole board to fit the paper
-  document.getElementById("out").innerHTML =
-    `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><foreignObject width="${W}" height="${H}">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" class="sheet" style="width:${W}px;height:${H}px;background:${esc(bgCss(b.bg))}">${items}</div>` +
-    `</foreignObject></svg>`;
+  // an svg with a viewBox scales each page to fit the paper; every page shows its own slice of the board
+  const total = H * sheets;
+  document.getElementById("out").innerHTML = Array.from({ length: sheets }, (_, k) =>
+    `<svg viewBox="0 ${k * H} ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><foreignObject width="${W}" height="${total}">` +
+    `<div xmlns="http://www.w3.org/1999/xhtml" class="sheet" style="width:${W}px;height:${total}px;background:${esc(bgCss(b.bg))}">${items}</div>` +
+    `</foreignObject></svg>`).join("");
   // wide boards print sideways
   const style = document.createElement("style");
   style.textContent = `@page { size: ${W > H ? "landscape" : "portrait"}; }`;

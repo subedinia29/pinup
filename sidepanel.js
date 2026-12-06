@@ -109,6 +109,7 @@ const ICONS = {
   move: '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
   duplicate: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/><path d="M14 11v6M11 14h6"/>',
+  "add-page": '<path d="M7 3h7l4 4v14H7z"/><path d="M12.5 11v6M9.5 14h6"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -261,7 +262,8 @@ function openBoard(b, edit = false) {
   sizeBoard();
   // my boards is as big as the screen it was first opened on; a board is always one A4 page
   if (isHome && !current.pageW) { current.pageW = board.clientWidth; current.pageH = board.clientHeight; current.pages = 1; save(); }
-  if (!isHome && (current.pageW !== A4.w || current.pageH !== A4.h || current.pages !== 1)) { toA4(current); save(); }
+  if (!isHome && (current.pageW !== A4.w || current.pageH !== A4.h)) { toA4(current); save(); }
+  if (!isHome) current.pages ||= 1;
   zoom = fitZoom();
   if (isHome) syncHome();
   render(); centre();
@@ -272,7 +274,7 @@ $("name").addEventListener("input", () => { current.name = $("name").value; save
 // the board box fills the rest of the screen (a board's box stops at the bottom of its A4 page)
 function sizeBoard() {
   let h = Math.max(300, innerHeight - board.getBoundingClientRect().top - 16);
-  if (current !== home) h = Math.min(h, Math.ceil(board.clientWidth * (A4.h / A4.w)) + 2);
+  if (current !== home && (current.pages || 1) === 1) h = Math.min(h, Math.ceil(board.clientWidth * (A4.h / A4.w)) + 2);
   board.style.height = h + "px";
 }
 $("back").addEventListener("click", () => openBoard(home));
@@ -340,7 +342,7 @@ const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.on
 
 // ---------- undo / redo ----------
 let past = [], future = [];
-const snap = () => JSON.stringify({ items: current.items, bg: current.bg });
+const snap = () => JSON.stringify({ items: current.items, bg: current.bg, pages: current.pages });
 function record(s = snap()) {
   past.push(s);
   if (past.length > 100) past.shift();
@@ -351,7 +353,7 @@ function restore(s) {
   Object.assign(current, JSON.parse(s));
   items = current.items;
   selected.clear();
-  save(); render(); updateUndo();
+  save(); sizeBoard(); render(); updateUndo();
 }
 function updateUndo() {
   $("undo").disabled = !past.length;
@@ -366,15 +368,17 @@ $("redo").addEventListener("click", () => { if (future.length) { past.push(snap(
 const pageW = () => current.pageW;
 const pageH = () => current.pageH;
 const fitZoom = () => Math.min(board.clientWidth / pageW(), board.clientHeight / pageH());
-const W = () => pageW() * current.pages;
+// my boards grows sideways (pages of covers); a board grows downwards (A4 pages you add)
+const W = () => pageW() * (current === home ? current.pages || 1 : 1);
+const H = () => pageH() * (current === home ? 1 : current.pages || 1);
 let zoom = 1;
 function sizeCanvas() {
   canvas.style.width = W() + "px";
-  canvas.style.height = pageH() + "px";
+  canvas.style.height = H() + "px";
   canvas.style.transform = `scale(${zoom})`;
   canvas.style.background = bgCss(current.bg);
   zoomer.style.width = W() * zoom + "px";
-  zoomer.style.height = pageH() * zoom + "px";
+  zoomer.style.height = H() * zoom + "px";
   zoomer.style.margin = "0 auto"; // the page sits in the middle of the panel
 }
 
@@ -384,7 +388,7 @@ function fit(it) {
   if (it.w > W()) { if (it.type !== "text") it.h = Math.round(it.h * (W() / it.w)); it.w = W(); }
   if (it.type !== "text" && it.h > pageH()) { it.w = Math.round(it.w * (pageH() / it.h)); it.h = pageH(); }
   it.x = Math.round(Math.min(Math.max(0, it.x), W() - it.w));
-  it.y = Math.round(Math.min(Math.max(0, it.y), pageH() - (it.h || h)));
+  it.y = Math.round(Math.min(Math.max(0, it.y), H() - (it.h || h)));
 }
 
 // start looking at the things placed
@@ -397,6 +401,14 @@ function centre() {
 function render() {
   sizeCanvas();
   canvas.innerHTML = "";
+  // a board's pages: a dashed line where each new page starts, with its number (and × to remove it while editing)
+  if (current !== home) for (let k = 1; k < (current.pages || 1); k++) {
+    const line = document.createElement("div");
+    line.className = "page-break";
+    line.style.top = k * pageH() + "px";
+    line.innerHTML = `<span>page ${k + 1}<button class="page-remove" data-page="${k}" title="remove page ${k + 1}" aria-label="remove page ${k + 1}">×</button></span>`;
+    canvas.appendChild(line);
+  }
   $("empty-home").hidden = !(current === home && !boards.length);
   $("empty-board").hidden = current === home || items.length > 0;
   items.forEach((it, i) => {
@@ -450,7 +462,7 @@ function render() {
 let typingFrom = null;
 
 // where the middle of the current view is, in board pixels
-const viewMiddle = () => ({ x: (board.scrollLeft + board.clientWidth / 2) / zoom, y: Math.min(pageH() / 2, (board.scrollTop + board.clientHeight / 2) / zoom) });
+const viewMiddle = () => ({ x: (board.scrollLeft + board.clientWidth / 2) / zoom, y: Math.min(H() - pageH() / 2, (board.scrollTop + board.clientHeight / 2) / zoom) });
 
 $("add-text").addEventListener("click", () => {
   record();
@@ -592,7 +604,7 @@ canvas.addEventListener("pointermove", (e) => {
     // scale about the box's top-left corner, keeping everything on the page
     const { bb } = scaling;
     let s = (bb.w + (e.clientX - scaling.sx) / zoom) / bb.w;
-    s = Math.max(20 / Math.min(...scaling.start.map((o) => o.w)), Math.min(s, (W() - bb.x) / bb.w, (pageH() - bb.y) / bb.h));
+    s = Math.max(20 / Math.min(...scaling.start.map((o) => o.w)), Math.min(s, (W() - bb.x) / bb.w, (H() - bb.y) / bb.h));
     scaling.start.forEach(({ it, x, y, w, h, fs, el }) => {
       it.x = Math.round(bb.x + (x - bb.x) * s); it.y = Math.round(bb.y + (y - bb.y) * s); it.w = Math.round(w * s);
       if (it.type === "text") it.fs = Math.max(6, Math.round(fs * s * 10) / 10);
@@ -612,7 +624,7 @@ canvas.addEventListener("pointermove", (e) => {
     // grow until it touches the board's edge
     let w = Math.max(40, Math.round(drag.w + dx));
     w = Math.min(w, W() - it.x);
-    if (it.type !== "text") w = Math.min(w, Math.floor((pageH() - it.y) * (drag.w / drag.h)));
+    if (it.type !== "text") w = Math.min(w, Math.floor((H() - it.y) * (drag.w / drag.h)));
     it.w = w;
     el.style.width = it.w + "px";
     if (it.type !== "text") { it.h = Math.round(it.w * (drag.h / drag.w)); el.style.height = it.h + "px"; }
@@ -621,7 +633,7 @@ canvas.addEventListener("pointermove", (e) => {
     // keep the whole moving set inside the board
     const bb = drag.bb;
     dx = Math.min(Math.max(dx, -bb.x), W() - (bb.x + bb.w));
-    dy = Math.min(Math.max(dy, -bb.y), pageH() - (bb.y + bb.h));
+    dy = Math.min(Math.max(dy, -bb.y), H() - (bb.y + bb.h));
     drag.moving.forEach(({ m, x, y, el }) => {
       m.x = Math.round(x + dx); m.y = Math.round(y + dy);
       if (el) { el.style.left = m.x + "px"; el.style.top = m.y + "px"; }
@@ -685,9 +697,9 @@ document.querySelectorAll("[data-tidy]").forEach((b) =>
     }
     // if it doesn't fit on the board, shrink the whole arrangement until it does
     const nb = bounds(sel);
-    const s = Math.min(1, W() / nb.w, pageH() / nb.h);
+    const s = Math.min(1, W() / nb.w, H() / nb.h);
     const x0 = Math.max(0, Math.min(nb.x, W() - nb.w * s));
-    const y0 = Math.max(0, Math.min(nb.y, pageH() - nb.h * s));
+    const y0 = Math.max(0, Math.min(nb.y, H() - nb.h * s));
     sel.forEach((it) => {
       it.x = Math.round(x0 + (it.x - nb.x) * s);
       it.y = Math.round(y0 + (it.y - nb.y) * s);
@@ -760,6 +772,29 @@ $("send-sheet").addEventListener("click", (e) => {
   save();
   $("send-sheet").hidden = true;
 });
+
+// ---------- pages: add an A4 page below; remove one (and what's only on it) ----------
+$("add-page").addEventListener("click", () => {
+  record();
+  current.pages = (current.pages || 1) + 1;
+  save(); sizeBoard(); render();
+  board.scrollTo({ top: (current.pages - 1) * pageH() * zoom, behavior: "smooth" });
+});
+canvas.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest(".page-remove");
+  if (!b || !editing) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  const k = +b.dataset.page, top = k * pageH(), bottom = top + pageH();
+  const onIt = items.filter((it) => it.y >= top && it.y + (it.h || 30) <= bottom);
+  if (onIt.length && !confirm(`remove page ${k + 1} and the ${onIt.length} thing${onIt.length > 1 ? "s" : ""} on it?`)) return;
+  record();
+  const keep = items.filter((it) => !onIt.includes(it));
+  keep.forEach((it) => { if (it.y >= top) it.y = Math.max(0, it.y - pageH()); }); // what was below moves up a page
+  items.length = 0; items.push(...keep);
+  current.pages--;
+  selected.clear();
+  save(); sizeBoard(); render();
+}, true);
 
 // ---------- duplicate boards (on my boards) ----------
 $("duplicate").addEventListener("click", () => {

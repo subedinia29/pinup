@@ -20,7 +20,7 @@ Everything to paste into the developer dashboard. The files sit in this folder.
   • Drag a box to select a few things and move or resize them together
   • Zoom in for detail
   • Pastel pink, blue, yellow or green backgrounds, or a cork board
-  • Every board is an A4 page, so it prints just the way it looks
+  • Boards are A4 pages: add more pages and scroll down, and each prints just the way it looks
   • Download one picture, or all of a board's pictures as one .zip
   • Boards save as you go and stay on your computer
 
