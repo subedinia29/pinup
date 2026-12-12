@@ -63,8 +63,16 @@ async function load() {
   if (data) ({ home, boards } = data);
   else {
     // no starter board: you start on an empty home and make your own
-    home = { ...newBoard("my boards"), id: "home" };
+    // my boards is cream, and as big as the panel it's first opened in (openBoard sets its size)
+    home = { id: "home", name: "my boards", created: Date.now(), pages: 1, bg: "cream", items: [] };
     boards = [];
+  }
+  // my boards was sometimes made like a board (pink, one A4 page), so it only filled half the panel:
+  // make it cream and panel-sized again, and line its covers up fresh
+  if (home.bg === "pink" && home.pageW === A4.w && home.pageH === A4.h) {
+    home.bg = "cream";
+    delete home.pageW; delete home.pageH; home.pages = 1;
+    home.items = home.items.filter((it) => it.type !== "board");
   }
   boards.forEach((b) => (b.id ||= newId()));
   homeDownward();

@@ -6,13 +6,15 @@
 const KEY = "makeupBoards";
 const newId = () => "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const newBoard = (name = "") => ({ id: newId(), name, created: Date.now(), pageW: 595, pageH: 842, pages: 1, bg: "pink", items: [] });
+// my boards is cream, and as big as the panel it's first opened in (the panel sets its size)
+const newHome = () => ({ id: "home", name: "my boards", created: Date.now(), pages: 1, bg: "cream", items: [] });
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
 
 async function getData() {
   let data = (await chrome.storage.local.get(KEY))[KEY];
   if (!data) {
-    data = { home: { ...newBoard("my boards"), id: "home" }, boards: [] };
+    data = { home: newHome(), boards: [] };
     await chrome.storage.local.set({ [KEY]: data });
   }
   return data;
