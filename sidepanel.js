@@ -90,7 +90,11 @@ const localImgs = new Map(); // "img:<id>" -> data url
 const fileNames = new Map(); // "img:<id>" -> the file's own name, for downloading
 const srcOf = (src) => (src && src.startsWith("img:") ? localImgs.get(src) || "" : src);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const imgTag = (src, alt = "", cls = "") => `<img src="${esc(srcOf(src))}" alt="${alt}"${cls ? ` class="${cls}"` : ""}>`;
+const imgTag = (src, alt = "", cls = "") => `<img src="${esc(srcOf(src))}" alt="${esc(alt)}"${cls ? ` class="${esc(cls)}"` : ""}>`;
+// the only kinds of picture link Pinup keeps: web pictures (http/https), pictures inside the page (data:image/...),
+// and its own copies of your files ("img:<id>"). Anything else (javascript:, file:, chrome:, blob:...) is turned away.
+const webSrc = (s) => typeof s === "string" && /^(https?:\/\/|data:image\/)/i.test(s);
+const okSrc = (s) => webSrc(s) || (typeof s === "string" && /^img:[a-z0-9]+$/i.test(s));
 async function loadLocalImgs() {
   const all = await chrome.storage.local.get(null);
   // tidy away copies no board uses any more. Check against the boards as saved right now (another
@@ -182,7 +186,7 @@ const BGS = {
         "<rect width='200' height='200' filter='url(#d)'/><rect width='200' height='200' filter='url(#l)'/></svg>",
     )}") 0 0 / 200px 200px, #c69766`,
 };
-const bgCss = (key) => BGS[key] || "#fbf4f1";
+const bgCss = (key) => (Object.hasOwn(BGS, key) ? BGS[key] : "#fbf4f1");
 
 // ---------- panels ----------
 function show() {
@@ -339,9 +343,10 @@ $("back").addEventListener("click", () => openBoard(home));
 function droppedSrc(dt) {
   const html = dt.getData("text/html");
   const m = html && html.match(/<img[^>]+src=["']([^"']+)["']/i);
-  if (m) return m[1].replace(/&amp;/g, "&");
-  const uri = dt.getData("text/uri-list").split("\n").find((l) => l && !l.startsWith("#"));
-  return uri ? uri.trim() : null;
+  const fromHtml = m && m[1].replace(/&amp;/g, "&").trim();
+  if (webSrc(fromHtml)) return fromHtml;
+  const uri = dt.getData("text/uri-list").split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
+  return webSrc(uri) ? uri : null;
 }
 board.addEventListener("dragover", (e) => {
   const t = e.dataTransfer.types;
@@ -859,7 +864,7 @@ document.querySelectorAll("[data-send]").forEach((b) =>
     $("send-title").textContent = sendMode === "move" ? "move to" : "copy to";
     const others = boards.map((bd, i) => [bd, i]).filter(([bd]) => bd !== current);
     $("send-boards").innerHTML = others.length
-      ? others.map(([bd, i]) => `<li><button data-send-to="${i}" class="min-h-11 w-full text-left">${nameOf(bd)}</button></li>`).join("")
+      ? others.map(([bd, i]) => `<li><button data-send-to="${i}" class="min-h-11 w-full text-left">${esc(nameOf(bd))}</button></li>`).join("")
       : `<li class="py-2 text-sm">no other boards yet</li>`;
     $("send-sheet").hidden = false;
   }),
@@ -1035,7 +1040,7 @@ board.addEventListener("wheel", (e) => {
 
 // ---------- print: opens the board full size in a new tab, ready to print (or save as PDF) ----------
 $("print").addEventListener("click", () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("print.html?board=" + current.id) });
+  chrome.tabs.create({ url: chrome.runtime.getURL("print.html?board=" + encodeURIComponent(current.id)) });
 });
 
 // ---------- download pictures: one into a folder in Downloads, or all of them as one .zip ----------
@@ -1161,9 +1166,46 @@ $("backup-save").addEventListener("click", async () => {
   } catch (err) { console.warn("couldn't save the backup", err); backupNote("couldn't save the backup"); }
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 });
-// restoring adds boards back; it never removes or changes a board you already have
+// restoring adds boards back; it never removes or changes a board you already have.
+// a backup file could have been edited by anyone, so only the parts Pinup itself writes are taken from it,
+// each checked for the right kind of value; everything else in the file is left behind.
 const okItem = (it) => it && typeof it === "object" && ["image", "text"].includes(it.type) && [it.x, it.y, it.w].every(Number.isFinite);
-function okBoard(b) { return b && typeof b === "object" && typeof b.id === "string" && Array.isArray(b.items) && b.items.every(okItem); }
+const okId = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id) && id !== "home";
+function okBoard(b) { return b && typeof b === "object" && okId(b.id) && Array.isArray(b.items) && b.items.every(okItem); }
+const numOr = (v, d) => (Number.isFinite(v) ? v : d);
+const textOf = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+function cleanItem(it) {
+  const out = { type: it.type, x: it.x, y: it.y, w: Math.max(1, it.w) };
+  if (Number.isFinite(it.h) && it.h > 0) out.h = it.h;
+  if (typeof it.group === "string") out.group = it.group.slice(0, 64);
+  if (it.type === "image") {
+    if (!okSrc(it.src)) return null;
+    out.src = it.src;
+    out.h ||= out.w;
+    if (it.guess === true) out.guess = true;
+  } else {
+    out.text = textOf(it.text, 20000);
+    if (Number.isFinite(it.fs)) out.fs = Math.min(400, Math.max(6, it.fs));
+    if (typeof it.color === "string" && /^#[0-9a-f]{3,8}$/i.test(it.color)) out.color = it.color;
+    if (it.font === "cursive") out.font = "cursive";
+  }
+  return out;
+}
+function cleanBoard(b) {
+  const size = (v, d) => (Number.isFinite(v) && v >= 100 && v <= 10000 ? v : d);
+  const out = {
+    id: b.id,
+    name: textOf(b.name, 200),
+    pageW: size(b.pageW, A4.w),
+    pageH: size(b.pageH, A4.h),
+    pages: Math.min(100, Math.max(1, Math.floor(numOr(b.pages, 1)))),
+    bg: typeof b.bg === "string" && Object.hasOwn(BGS, b.bg) ? b.bg : "pink",
+    items: b.items.map(cleanItem).filter(Boolean),
+  };
+  if (Number.isFinite(b.created)) out.created = b.created;
+  if (okSrc(b.cover)) out.cover = b.cover;
+  return out;
+}
 $("backup-file").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
@@ -1172,19 +1214,22 @@ $("backup-file").addEventListener("change", async (e) => {
   try { file = JSON.parse(await f.text()); } catch { return backupNote("that isn't a Pinup backup"); }
   if (file?.app !== BACKUP_APP || file.kind !== "backup" || !Array.isArray(file.data?.boards) || !file.data.boards.every(okBoard)) return backupNote("that isn't a Pinup backup");
   const have = new Set(boards.map((b) => b.id));
-  const add = file.data.boards.filter((b) => !have.has(b.id));
+  const add = file.data.boards.filter((b) => !have.has(b.id) && have.add(b.id)).map(cleanBoard); // (have.add also skips repeats inside the file)
   if (!add.length) return backupNote("you already have every board in that backup");
   // the pictures those boards use from your computer
   const pics = {};
   add.forEach((b) => [...b.items.map((it) => it.src), b.cover].forEach((k) => {
-    if (typeof k === "string" && k.startsWith("img:") && typeof file.images?.[k] === "string" && file.images[k].startsWith("data:image/")) {
+    if (typeof k === "string" && /^img:[a-z0-9]+$/i.test(k) && Object.hasOwn(file.images || {}, k) && typeof file.images[k] === "string" && file.images[k].startsWith("data:image/")) {
       pics[k] = file.images[k];
-      if (typeof file.names?.[k] === "string") pics["name:" + k] = file.names[k];
+      if (typeof file.names?.[k] === "string") pics["name:" + k] = file.names[k].slice(0, 200);
     }
   }));
+  // never write over a picture you already have (the backup's copy would replace it on your other boards too)
+  const kept = await chrome.storage.local.get(Object.keys(pics).filter((k) => k.startsWith("img:")));
+  Object.keys(kept).forEach((k) => { delete pics[k]; delete pics["name:" + k]; });
   try { await chrome.storage.local.set(pics); } catch (err) { console.warn("couldn't restore pictures", err); return backupNote("couldn't restore that backup"); }
   Object.entries(pics).forEach(([k, v]) => (k.startsWith("img:") ? localImgs.set(k, v) : fileNames.set(k.slice(5), v)));
-  add.forEach((b) => boards.push({ pageW: A4.w, pageH: A4.h, pages: 1, bg: "pink", ...b }));
+  add.forEach((b) => boards.push(b));
   syncHome();
   save();
   if (current === home) render();

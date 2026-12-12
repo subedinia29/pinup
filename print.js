@@ -19,7 +19,9 @@ const BGS = {
         "<rect width='200' height='200' filter='url(#d)'/><rect width='200' height='200' filter='url(#l)'/></svg>",
     )}") 0 0 / 200px 200px, #c69766`,
 };
-const bgCss = (key) => BGS[key] || "#fbf4f1";
+const bgCss = (key) => (Object.hasOwn(BGS, key) ? BGS[key] : "#fbf4f1");
+// sizes and places are numbers; anything else (say from an edited backup) counts as 0, so it can't slip into the page
+const n = (v) => (Number.isFinite(+v) ? +v : 0);
 let all = {};
 const srcOf = (src) => (src && src.startsWith("img:") ? all[src] || "" : src); // pictures from your computer are kept under their own keys
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -39,8 +41,8 @@ function cover(b, size) {
     const ox = (size - bb.w * s) / 2, oy = (size - bb.h * s) / 2;
     inner = list.map((it) =>
       it.type === "image"
-        ? `<div style="left:${ox + (it.x - bb.x) * s}px;top:${oy + (it.y - bb.y) * s}px;width:${it.w * s}px;height:${it.h * s}px"><img src="${esc(srcOf(it.src))}" alt=""></div>`
-        : `<div class="text${it.font === "cursive" ? " cursive" : ""}" style="left:${ox + (it.x - bb.x) * s}px;top:${oy + (it.y - bb.y) * s}px;width:${it.w}px;${it.fs ? `font-size:${it.fs}px;` : ""}${it.color ? `color:${esc(it.color)};` : ""}transform:scale(${s});transform-origin:0 0">${esc(it.text)}</div>`,
+        ? `<div style="left:${n(ox + (it.x - bb.x) * s)}px;top:${n(oy + (it.y - bb.y) * s)}px;width:${n(it.w * s)}px;height:${n(it.h * s)}px"><img src="${esc(srcOf(it.src))}" alt=""></div>`
+        : `<div class="text${it.font === "cursive" ? " cursive" : ""}" style="left:${n(ox + (it.x - bb.x) * s)}px;top:${n(oy + (it.y - bb.y) * s)}px;width:${n(it.w)}px;${it.fs ? `font-size:${n(it.fs)}px;` : ""}${it.color ? `color:${esc(it.color)};` : ""}transform:scale(${n(s)});transform-origin:0 0">${esc(it.text)}</div>`,
     ).join("");
   }
   return `<div class="cover" style="background:${esc(bgCss(b.bg))}">${inner}<span class="cover-name">${esc(b.name || "untitled")}</span></div>`;
@@ -55,12 +57,12 @@ function cover(b, size) {
   document.title = (b.name || "untitled") + " · print";
   document.getElementById("note").textContent = b.name || "untitled";
   // each page (of a board or of my boards) gets its own sheet
-  const W = b.pageW, H = b.pageH, sheets = b.pages || 1;
+  const W = n(b.pageW) || 595, H = n(b.pageH) || 842, sheets = Math.min(100, Math.max(1, Math.floor(n(b.pages) || 1)));
   const items = b.items.map((it) => {
-    const pos = `left:${it.x}px;top:${it.y}px;width:${it.w}px;` + (it.type !== "text" ? `height:${it.h}px;` : "");
+    const pos = `left:${n(it.x)}px;top:${n(it.y)}px;width:${n(it.w)}px;` + (it.type !== "text" ? `height:${n(it.h)}px;` : "");
     if (it.type === "image") return `<div style="${pos}"><img src="${esc(srcOf(it.src))}" alt=""></div>`;
     if (it.type === "board") { const inner = boards.find((x) => x.id === it.id); return inner ? `<div style="${pos}">${cover(inner, it.w)}</div>` : ""; }
-    return `<div class="text${it.font === "cursive" ? " cursive" : ""}" style="${pos}${it.fs ? `font-size:${it.fs}px;` : ""}${it.color ? `color:${esc(it.color)};` : ""}">${esc(it.text)}</div>`;
+    return `<div class="text${it.font === "cursive" ? " cursive" : ""}" style="${pos}${it.fs ? `font-size:${n(it.fs)}px;` : ""}${it.color ? `color:${esc(it.color)};` : ""}">${esc(it.text)}</div>`;
   }).join("");
   // an svg with a viewBox scales each page to fit the paper; every page shows its own slice of the board
   const total = H * sheets;
