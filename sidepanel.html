@@ -17,6 +17,7 @@
             <input id="name" placeholder="board name" aria-label="board name" class="block w-full bg-transparent text-sm outline-none" />
             <p id="created" class="text-xs text-muted" hidden></p>
           </div>
+          <button id="backup" data-icon="backup" title="back up or restore boards" class="icon-btn"></button>
           <button id="add-board" data-icon="plus" title="new board" class="icon-btn"></button>
         </div>
         <!-- buttons are small pictures; hover one to see what it does -->
@@ -109,6 +110,19 @@
         <div id="dl-grid" class="mt-2 grid grid-cols-3 gap-2"></div>
         <button id="dl-all" class="mt-4 min-h-11 w-full rounded-full bg-ink px-6 text-cream"></button>
         <p id="dl-note" class="mt-2 text-center text-sm text-muted" hidden></p>
+      </div>
+    </div>
+
+    <!-- back up every board into one file, or bring boards back from one -->
+    <div id="backup-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
+      <div class="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-5xl overflow-y-auto rounded-t-2xl bg-cream p-4 pb-8">
+        <p>backup</p>
+        <p class="py-2 text-sm text-muted">saves every board and picture into one file in Downloads. keep it somewhere safe: if Pinup is ever removed, or you get a new computer, restore it here.</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button id="backup-save" class="min-h-11 rounded-full bg-ink px-5 text-sm text-cream">save a backup</button>
+          <label class="flex min-h-11 cursor-pointer items-center rounded-full border border-line px-5 text-sm">restore a backup<input id="backup-file" type="file" accept=".json,application/json" class="hidden" /></label>
+        </div>
+        <p id="backup-note" class="mt-2 text-sm text-muted" hidden></p>
       </div>
     </div>
 

@@ -30,7 +30,23 @@ function save() {
   lastSaved = json;
   mySaves.add(json);
   if (mySaves.size > 50) mySaves.delete(mySaves.values().next().value);
-  chrome.storage.local.set({ [KEY]: JSON.parse(json) });
+  chrome.storage.local.set({ [KEY]: JSON.parse(json) }).then(() => saveNote(false), (err) => {
+    console.warn("couldn't save", err);
+    lastSaved = ""; // try again with the next change
+    saveNote(true);
+  });
+}
+// if saving ever fails (say the disk is full), say so instead of failing quietly
+function saveNote(show) {
+  let n = document.getElementById("save-note");
+  if (!show) return n?.remove();
+  if (n) return;
+  n = document.createElement("p");
+  n.id = "save-note";
+  n.setAttribute("role", "alert");
+  n.textContent = "couldn't save your last change. Pinup will try again.";
+  n.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:50;margin:0;padding:10px 14px;border-radius:999px;background:#2b1d1f;color:#fbf4f1;font-size:13px;text-align:center";
+  document.body.appendChild(n);
 }
 // my boards used to grow sideways a screen at a time; now it grows downward like a board
 function homeDownward() {
@@ -69,15 +85,19 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const imgTag = (src, alt = "", cls = "") => `<img src="${esc(srcOf(src))}" alt="${alt}"${cls ? ` class="${cls}"` : ""}>`;
 async function loadLocalImgs() {
   const all = await chrome.storage.local.get(null);
-  // tidy away copies no board uses any more
+  // tidy away copies no board uses any more. Check against the boards as saved right now (another
+  // window may have just saved one), and never touch a copy kept in the last day: another window
+  // may have kept it a moment ago and not saved its board yet.
   const used = new Set();
-  [home, ...boards].forEach((b) => {
+  const saved = all[KEY] || { home, boards };
+  const recent = (k) => Date.now() - parseInt(k.slice(5, -4), 36) < 864e5;
+  [saved.home, ...saved.boards, home, ...boards].forEach((b) => {
     b.items.forEach((it) => it.src?.startsWith("img:") && used.add(it.src));
     if (b.cover?.startsWith("img:")) used.add(b.cover);
   });
   const unused = [];
   Object.entries(all).forEach(([k, v]) => {
-    if (k.startsWith("img:")) used.has(k) ? localImgs.set(k, v) : unused.push(k, "name:" + k);
+    if (k.startsWith("img:")) used.has(k) || recent(k) ? localImgs.set(k, v) : unused.push(k, "name:" + k);
     if (k.startsWith("name:img:")) fileNames.set(k.slice(5), v);
   });
   if (unused.length) chrome.storage.local.remove(unused);
@@ -121,6 +141,7 @@ const ICONS = {
   front: `<rect x="3" y="3" width="12" height="12" rx="1"/><rect x="9" y="9" width="12" height="12" rx="1" fill="currentColor"/>`,
   "back-layer": `<rect x="9" y="9" width="12" height="12" rx="1" fill="currentColor"/><rect x="3" y="3" width="12" height="12" rx="1" fill="${CREAM}"/>`,
   move: '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>',
+  backup: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M12 12v5M9.5 14.5L12 17l2.5-2.5"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
   duplicate: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/><path d="M14 11v6M11 14h6"/>',
   cover: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
@@ -249,7 +270,7 @@ $("new-form").addEventListener("submit", (e) => {
 });
 // esc closes whichever sheet is open
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") document.querySelectorAll("#new-sheet, #send-sheet, #bg-sheet, #dl-sheet, #cover-sheet").forEach((s) => (s.hidden = true));
+  if (e.key === "Escape") document.querySelectorAll("#new-sheet, #send-sheet, #bg-sheet, #dl-sheet, #cover-sheet, #backup-sheet").forEach((s) => (s.hidden = true));
 });
 
 let editing = false;
@@ -269,6 +290,7 @@ function openBoard(b, edit = false) {
   items = current.items;
   $("back").hidden = isHome;
   $("add-board").hidden = !isHome;
+  $("backup").hidden = !isHome;
   $("print").hidden = isHome;
   $("download").hidden = isHome;
   $("add-page").hidden = isHome;
@@ -1107,6 +1129,58 @@ $("dl-all").addEventListener("click", () => {
   // ask straight away, while it's still the click (Chrome only shows the question then).
   // even without the ok, pictures from sites that share them still go in
   chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false).then(() => downloadAll());
+});
+
+// ---------- backup: every board and picture in one file, and bringing them back ----------
+const BACKUP_APP = "Pinup";
+function backupNote(text) { $("backup-note").textContent = text; $("backup-note").hidden = !text; }
+$("backup").addEventListener("click", () => { backupNote(""); $("backup-sheet").hidden = false; });
+$("backup-sheet").addEventListener("click", (e) => { if (e.target === $("backup-sheet")) $("backup-sheet").hidden = true; });
+$("backup-save").addEventListener("click", async () => {
+  const all = await chrome.storage.local.get(null);
+  const data = all[KEY] || { home, boards };
+  const images = {}, names = {};
+  Object.entries(all).forEach(([k, v]) => {
+    if (k.startsWith("img:")) images[k] = v;
+    if (k.startsWith("name:img:")) names[k.slice(5)] = v;
+  });
+  const file = { app: BACKUP_APP, kind: "backup", version: 1, saved: new Date().toISOString(), data, images, names };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    await chrome.downloads.download({ url, filename: `pinup backup ${day}.json`, saveAs: true, conflictAction: "uniquify" });
+    backupNote(`backed up ${data.boards.length} board${data.boards.length === 1 ? "" : "s"}`);
+  } catch (err) { console.warn("couldn't save the backup", err); backupNote("couldn't save the backup"); }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+});
+// restoring adds boards back; it never removes or changes a board you already have
+const okItem = (it) => it && typeof it === "object" && ["image", "text"].includes(it.type) && [it.x, it.y, it.w].every(Number.isFinite);
+function okBoard(b) { return b && typeof b === "object" && typeof b.id === "string" && Array.isArray(b.items) && b.items.every(okItem); }
+$("backup-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  let file;
+  try { file = JSON.parse(await f.text()); } catch { return backupNote("that isn't a Pinup backup"); }
+  if (file?.app !== BACKUP_APP || file.kind !== "backup" || !Array.isArray(file.data?.boards) || !file.data.boards.every(okBoard)) return backupNote("that isn't a Pinup backup");
+  const have = new Set(boards.map((b) => b.id));
+  const add = file.data.boards.filter((b) => !have.has(b.id));
+  if (!add.length) return backupNote("you already have every board in that backup");
+  // the pictures those boards use from your computer
+  const pics = {};
+  add.forEach((b) => [...b.items.map((it) => it.src), b.cover].forEach((k) => {
+    if (typeof k === "string" && k.startsWith("img:") && typeof file.images?.[k] === "string" && file.images[k].startsWith("data:image/")) {
+      pics[k] = file.images[k];
+      if (typeof file.names?.[k] === "string") pics["name:" + k] = file.names[k];
+    }
+  }));
+  try { await chrome.storage.local.set(pics); } catch (err) { console.warn("couldn't restore pictures", err); return backupNote("couldn't restore that backup"); }
+  Object.entries(pics).forEach(([k, v]) => (k.startsWith("img:") ? localImgs.set(k, v) : fileNames.set(k.slice(5), v)));
+  add.forEach((b) => boards.push({ pageW: A4.w, pageH: A4.h, pages: 1, bg: "pink", ...b }));
+  syncHome();
+  save();
+  if (current === home) render();
+  backupNote(`brought back ${add.length} board${add.length === 1 ? "" : "s"}`);
 });
 
 // ---------- start ----------
