@@ -39,7 +39,9 @@ chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" &
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   const id = String(info.menuItemId);
-  if (!info.srcUrl || !(id.startsWith("board:") || id === "new")) return;
+  if (!(id.startsWith("board:") || id === "new")) return;
+  // only keep real picture links (web pictures, or pictures inside the page); never javascript:, file:, blob: and so on
+  if (!/^(https?:\/\/|data:image\/)/i.test(info.srcUrl || "")) return;
   // show the panel so you can see it land (has to happen straight away, before anything async)
   if (tab?.windowId != null) chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
   (async () => {
