@@ -574,6 +574,7 @@ function renderSelectBar() {
   $("set-cover").hidden = current !== home;
   $("set-cover").disabled = [...selected].filter((it) => it.type === "board").length !== 1;
   $("select-bar").hidden = !selected.size;
+  liftZoom();
   const sel = [...selected];
   const allOneGroup = sel.length > 1 && sel[0].group && sel.every((it) => it.group === sel[0].group);
   $("group").title = allOneGroup ? "ungroup" : "group";
@@ -593,6 +594,15 @@ function renderSelectBar() {
     $("text-color-input").value = c;
   }
 }
+// the bar along the bottom covers the corner of the board: lift the zoom buttons above it while it shows
+function liftZoom() {
+  const bar = $("select-bar"), btns = $("zoom-btns");
+  btns.style.transform = "";
+  if (bar.hidden || !editing) return;
+  const overlap = btns.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 8;
+  if (overlap > 0) btns.style.transform = `translateY(${-overlap}px)`;
+}
+addEventListener("resize", liftZoom);
 // smaller / bigger text: steps of about 20%, between 6px and 400px
 document.querySelectorAll("[data-size]").forEach((btn) => btn.addEventListener("click", () => {
   const texts = [...selected].filter((it) => it.type === "text");
