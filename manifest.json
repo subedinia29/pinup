@@ -3,7 +3,7 @@
   "name": "Pinup",
   "short_name": "Pinup",
   "version": "1.0.0",
-  "description": "A moodboard beside any website: drag in pictures from the web or your computer, add text, arrange, print and download.",
+  "description": "A visual board beside any website: gather pictures and notes for vision boards, goals or products, then print or download.",
   "permissions": [
     "sidePanel",
     "storage",
