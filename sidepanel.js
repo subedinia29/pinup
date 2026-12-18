@@ -81,6 +81,8 @@ async function load() {
     home.items = home.items.filter((it) => it.type !== "board");
   }
   boards.forEach((b) => (b.id ||= newId()));
+  // backgrounds that were taken away (yellow, green) become cream
+  boards.forEach((b) => { if (!Object.hasOwn(BGS, b.bg)) b.bg = "cream"; });
   homeDownward();
   // pictures left in the old "unplaced" pile go onto their board, in the middle
   [home, ...boards].forEach((b) => {
@@ -175,14 +177,12 @@ document.querySelectorAll("[data-icon]").forEach((el) => setIcon(el, el.dataset.
 const board = $("board"), zoomer = $("zoomer"), canvas = $("canvas");
 const nameOf = (b) => b.name || "untitled";
 
-// board backgrounds: cream (the default, a touch warmer than Pinup itself so the page stands out), four pastels and a cork board
+// board backgrounds: cream (the default, a touch warmer than Pinup itself so the page stands out), pink, blue and a cork board
 // (anything else, like my boards or older boards, stays plain cream)
 const BGS = {
   cream: "#fdf5e6",
   pink: "#f9d5df",
   blue: "#d4e6f7",
-  yellow: "#fbf0c4",
-  green: "#d6efd8",
   // cork: speckled noise drawn by a tiny svg, on a warm brown
   cork:
     `url("data:image/svg+xml,${encodeURIComponent(

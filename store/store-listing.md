@@ -19,7 +19,7 @@ Everything to paste into the developer dashboard. The files sit in this folder.
   • Add words, then move, resize and layer everything
   • Drag a box to select a few things and move or resize them together
   • Zoom in for detail
-  • Cream, pastel pink, blue, yellow or green backgrounds, or a cork board
+  • Cream, pastel pink or blue backgrounds, or a cork board
   • Boards are A4 pages: add more pages and scroll down, and each prints just the way it looks
   • Download one picture, or all of a board's pictures as one .zip
   • Boards save as you go and stay on your computer
