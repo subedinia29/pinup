@@ -353,11 +353,14 @@ function sizeHome() {
   if (current === home) items = home.items;
   save();
 }
-// when the panel changes size (it's opening, or you drag its edge), fit the board to it again,
+// when the panel changes size, fit the board to it again. Chrome often opens the panel with no width at all
+// for a moment: fitted then was 0, which drew everything at size 0, so boards looked erased.
+// So refit whenever it changes (it's opening, or you drag its edge),
 // staying as zoomed in as you were
 addEventListener("resize", () => {
   if (!current) return;
-  const closer = zoom / fitted;
+  // (if the panel had no width yet, there was nothing to fit: just fit it now)
+  const closer = fitted > 0 && zoom > 0 && Number.isFinite(zoom / fitted) ? zoom / fitted : 1;
   sizeBoard();
   if (current === home && !home.pageW) { sizeHome(); if (home.pageW) return openBoard(home, editing); }
   zoom = (fitted = fitZoom()) * closer;
