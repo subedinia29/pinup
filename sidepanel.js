@@ -7,7 +7,7 @@ const KEY = "makeupBoards";
 const newId = () => "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // each board: a name, an A4 page, a background, and the things placed on it
 const A4 = { w: 595, h: 842 }; // every board is one portrait A4 page (in points), so it prints the way it looks
-const newBoard = (name = "") => ({ id: newId(), name, created: Date.now(), pageW: A4.w, pageH: A4.h, pages: 1, bg: "pink", items: [] });
+const newBoard = (name = "") => ({ id: newId(), name, created: Date.now(), pageW: A4.w, pageH: A4.h, pages: 1, bg: "cream", items: [] });
 // boards made before A4: shrink what's on them to fit one A4 page
 function toA4(b) {
   const oldW = (b.pageW || A4.w) * (b.pages || 1), oldH = b.pageH || A4.h;
@@ -175,8 +175,10 @@ document.querySelectorAll("[data-icon]").forEach((el) => setIcon(el, el.dataset.
 const board = $("board"), zoomer = $("zoomer"), canvas = $("canvas");
 const nameOf = (b) => b.name || "untitled";
 
-// board backgrounds: four pastels and a cork board (anything else, like my boards or older boards, stays plain cream)
+// board backgrounds: cream (the default, a touch warmer than Pinup itself so the page stands out), four pastels and a cork board
+// (anything else, like my boards or older boards, stays plain cream)
 const BGS = {
+  cream: "#fdf5e6",
   pink: "#f9d5df",
   blue: "#d4e6f7",
   yellow: "#fbf0c4",
@@ -317,7 +319,7 @@ function openBoard(b, edit = false) {
   else setIcon($("edit"), "edit", "edit board");
   $("edit").classList.toggle("px-3", isHome); $("edit").classList.toggle("text-sm", isHome);
   $("space").classList.toggle("home", isHome);
-  current.bg ||= isHome ? "cream" : "pink";
+  current.bg ||= "cream";
   past = []; future = []; updateUndo();
   selected.clear();
   $("name").value = current.name;
@@ -467,7 +469,7 @@ function sizeCanvas() {
   canvas.style.width = W() + "px";
   canvas.style.height = H() + "px";
   canvas.style.transform = `scale(${zoom})`;
-  canvas.style.background = bgCss(current.bg);
+  canvas.style.background = current === home ? "#fbf4f1" : bgCss(current.bg); // my boards stays the panel's own cream
   zoomer.style.width = W() * zoom + "px";
   zoomer.style.height = H() * zoom + "px";
   zoomer.style.margin = "0 auto"; // the page sits in the middle of the panel
@@ -1239,7 +1241,7 @@ function cleanBoard(b) {
     pageW: size(b.pageW, A4.w),
     pageH: size(b.pageH, A4.h),
     pages: Math.min(100, Math.max(1, Math.floor(numOr(b.pages, 1)))),
-    bg: typeof b.bg === "string" && Object.hasOwn(BGS, b.bg) ? b.bg : "pink",
+    bg: typeof b.bg === "string" && Object.hasOwn(BGS, b.bg) ? b.bg : "cream",
     items: b.items.map(cleanItem).filter(Boolean),
   };
   if (Number.isFinite(b.created)) out.created = b.created;
