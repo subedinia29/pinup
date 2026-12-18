@@ -74,6 +74,12 @@ async function load() {
     delete home.pageW; delete home.pageH; home.pages = 1;
     home.items = home.items.filter((it) => it.type !== "board");
   }
+  // my boards could also be sized while the panel was still opening (a sliver wide), which made its covers tiny:
+  // size it again from the panel, and line its covers up fresh
+  if (home.pageW && home.pageW < PANEL_MIN) {
+    delete home.pageW; delete home.pageH; home.pages = 1;
+    home.items = home.items.filter((it) => it.type !== "board");
+  }
   boards.forEach((b) => (b.id ||= newId()));
   homeDownward();
   // pictures left in the old "unplaced" pile go onto their board, in the middle
@@ -320,10 +326,10 @@ function openBoard(b, edit = false) {
   show();
   sizeBoard();
   // my boards is as big as the screen it was first opened on; a board is always one A4 page
-  if (isHome && !current.pageW) { current.pageW = board.clientWidth; current.pageH = board.clientHeight; current.pages = 1; save(); }
+  if (isHome) sizeHome();
   if (!isHome && (current.pageW !== A4.w || current.pageH !== A4.h)) { toA4(current); save(); }
   if (!isHome) current.pages ||= 1;
-  zoom = fitZoom();
+  zoom = fitted = fitZoom();
   if (isHome) syncHome();
   render(); centre();
   setEditing(edit || (!isHome && !items.length)); // an empty board opens ready to fill
@@ -337,6 +343,26 @@ function sizeBoard() {
   board.style.height = h + "px";
 }
 $("back").addEventListener("click", () => openBoard(home));
+// my boards takes the size of the panel the first time it's opened. Chrome can show the panel before it has its
+// real size (just a sliver wide), so wait until it's a proper size; until then it just fits the box
+const PANEL_MIN = 200;
+function sizeHome() {
+  if (home.pageW || board.clientWidth < PANEL_MIN) return;
+  Object.assign(home, { pageW: board.clientWidth, pageH: board.clientHeight, pages: 1 });
+  home.items = home.items.filter((it) => it.type !== "board"); // covers go back in at the new size (syncHome)
+  if (current === home) items = home.items;
+  save();
+}
+// when the panel changes size (it's opening, or you drag its edge), fit the board to it again,
+// staying as zoomed in as you were
+addEventListener("resize", () => {
+  if (!current) return;
+  const closer = zoom / fitted;
+  sizeBoard();
+  if (current === home && !home.pageW) { sizeHome(); if (home.pageW) return openBoard(home, editing); }
+  zoom = (fitted = fitZoom()) * closer;
+  render();
+});
 
 // ---------- drag a picture from any web page onto the board ----------
 // a web page hands over the picture's link (as html with an <img>, or as a plain link)
@@ -425,14 +451,15 @@ $("redo").addEventListener("click", () => { if (future.length) { past.push(snap(
 // ---------- the board ----------
 // a board is one A4 page; my boards is a screen big, times however many pages its covers fill.
 // both are scaled to fit wherever they're shown, so nothing gets squashed in split view
-const pageW = () => current.pageW;
-const pageH = () => current.pageH;
+const pageW = () => current.pageW || board.clientWidth || 1;
+const pageH = () => current.pageH || board.clientHeight || 1;
 const ADD_PAGE_SPACE = 56; // room under a board's last page for its "+ add page" button
 const fitZoom = () => Math.min(board.clientWidth / pageW(), (board.clientHeight - (current === home ? 0 : ADD_PAGE_SPACE)) / pageH());
 // my boards grows sideways (pages of covers); a board grows downwards (A4 pages you add)
 const W = () => pageW();
 const H = () => pageH() * (current.pages || 1);
 let zoom = 1;
+let fitted = 1; // the zoom that fits the page in the panel, as last worked out
 function sizeCanvas() {
   canvas.style.width = W() + "px";
   canvas.style.height = H() + "px";
