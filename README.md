@@ -34,26 +34,26 @@ After you change a file, go back to `chrome://extensions` and press the ↻ relo
 - Boards are kept in this Chrome on this computer (`chrome.storage.local`). Removing the extension deletes them.
 - Boards save as you go, so they're exactly as you left them next time.
 - Pictures from your computer are kept as a full-quality copy. Pictures from websites are kept as links, so a picture disappears from your board if the website deletes or moves it. A few sites block their pictures from showing anywhere else.
-- Fonts (DM Sans, Fraunces, both SIL Open Font License) are inside the extension in `fonts/`, so nothing loads from the web.
+- Fonts (DM Sans, Fraunces and Great Vibes, all SIL Open Font License) are inside the extension in `fonts/`, so nothing loads from the web.
 
 ## Files
 
 | file | what it does |
 | --- | --- |
 | `manifest.json` | tells Chrome what the extension is and what it may use (side panel, storage, right-click menu) |
-| `background.js` | opens the side panel from the toolbar button; the right-click "add to board" menu |
-| `sidepanel.html` / `sidepanel.js` | the boards app shown in the side panel |
-| `sidepanel.css` | the built styles (made from `styles.src.css`) |
-| `print.html` / `print.js` | the print page |
-| `zip.js` | makes the .zip for download all |
-| `styles.src.css` | the style source: Tailwind plus the app's colours and the board styles |
+| `src/background.js` | opens the side panel from the toolbar button; the right-click "add to board" menu |
+| `src/sidepanel.html` / `src/sidepanel.js` | the boards app shown in the side panel |
+| `src/sidepanel.css` | the built styles (made from `src/styles.src.css`) |
+| `src/print.html` / `src/print.js` | the print page |
+| `src/zip.js` | makes the .zip for download all |
+| `src/styles.src.css` | the style source: Tailwind plus the app's colours and the board styles |
 | `icons/` | the Pinup icons (`pinup.svg` is the source) |
-| `fonts/` | DM Sans and Fraunces, with their licences |
+| `fonts/` | DM Sans, Fraunces and Great Vibes, with their licences |
 | `package.json` | only needed to rebuild the styles or make a zip |
 
 ## Changing styles
 
-`sidepanel.css` is already built, so the extension works as it is. If you add or change Tailwind classes:
+`src/sidepanel.css` is already built, so the extension works as it is. If you add or change Tailwind classes:
 
 ```bash
 npm install
@@ -63,7 +63,7 @@ npm install
 npm run build:css
 ```
 
-## Making a zip (for the Chrome Web Store, later)
+## Making a zip
 
 ```bash
 npm run zip

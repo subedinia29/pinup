@@ -33,7 +33,7 @@ flowchart LR
   web -->|shows linked pictures| panel
 ```
 
-`manifest.json` ties these together: it names each part, the permissions and the security rules. `sidepanel.css` is built from `styles.src.css` with Tailwind.
+The code is in `src/`. `manifest.json` ties the parts together: it names each one, the permissions and the security rules. `sidepanel.css` is built from `styles.src.css` with Tailwind.
 
 ## What's saved
 

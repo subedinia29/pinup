@@ -1018,7 +1018,7 @@ board.addEventListener("wheel", (e) => {
 
 // ---------- print ----------
 $("print").addEventListener("click", () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("print.html?board=" + encodeURIComponent(current.id)) });
+  chrome.tabs.create({ url: chrome.runtime.getURL("src/print.html?board=" + encodeURIComponent(current.id)) });
 });
 
 // ---------- download pictures ----------
