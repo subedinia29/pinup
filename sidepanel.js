@@ -7,7 +7,7 @@ const KEY = "makeupBoards";
 const newId = () => "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // each board: a name, an A4 page, a background, and the things placed on it
 const A4 = { w: 595, h: 842 }; // every board is one portrait A4 page (in points), so it prints the way it looks
-const newBoard = (name = "") => ({ id: newId(), name, created: Date.now(), pageW: A4.w, pageH: A4.h, pages: 1, bg: "pink", items: [] });
+const newBoard = (name = "") => ({ id: newId(), name, created: Date.now(), pageW: A4.w, pageH: A4.h, pages: 1, bg: "cream", items: [] });
 // boards made before A4: shrink what's on them to fit one A4 page
 function toA4(b) {
   const oldW = (b.pageW || A4.w) * (b.pages || 1), oldH = b.pageH || A4.h;
@@ -74,7 +74,15 @@ async function load() {
     delete home.pageW; delete home.pageH; home.pages = 1;
     home.items = home.items.filter((it) => it.type !== "board");
   }
+  // my boards could also be sized while the panel was still opening (a sliver wide), which made its covers tiny:
+  // size it again from the panel, and line its covers up fresh
+  if (home.pageW && home.pageW < PANEL_MIN) {
+    delete home.pageW; delete home.pageH; home.pages = 1;
+    home.items = home.items.filter((it) => it.type !== "board");
+  }
   boards.forEach((b) => (b.id ||= newId()));
+  // backgrounds that were taken away (yellow, green) become cream
+  boards.forEach((b) => { if (!Object.hasOwn(BGS, b.bg)) b.bg = "cream"; });
   homeDownward();
   // pictures left in the old "unplaced" pile go onto their board, in the middle
   [home, ...boards].forEach((b) => {
@@ -169,12 +177,12 @@ document.querySelectorAll("[data-icon]").forEach((el) => setIcon(el, el.dataset.
 const board = $("board"), zoomer = $("zoomer"), canvas = $("canvas");
 const nameOf = (b) => b.name || "untitled";
 
-// board backgrounds: four pastels and a cork board (anything else, like my boards or older boards, stays plain cream)
+// board backgrounds: cream (the default, a touch warmer than Pinup itself so the page stands out), pink, blue and a cork board
+// (anything else, like my boards or older boards, stays plain cream)
 const BGS = {
+  cream: "#fdf5e6",
   pink: "#f9d5df",
   blue: "#d4e6f7",
-  yellow: "#fbf0c4",
-  green: "#d6efd8",
   // cork: speckled noise drawn by a tiny svg, on a warm brown
   cork:
     `url("data:image/svg+xml,${encodeURIComponent(
@@ -311,7 +319,7 @@ function openBoard(b, edit = false) {
   else setIcon($("edit"), "edit", "edit board");
   $("edit").classList.toggle("px-3", isHome); $("edit").classList.toggle("text-sm", isHome);
   $("space").classList.toggle("home", isHome);
-  current.bg ||= isHome ? "cream" : "pink";
+  current.bg ||= "cream";
   past = []; future = []; updateUndo();
   selected.clear();
   $("name").value = current.name;
@@ -320,10 +328,10 @@ function openBoard(b, edit = false) {
   show();
   sizeBoard();
   // my boards is as big as the screen it was first opened on; a board is always one A4 page
-  if (isHome && !current.pageW) { current.pageW = board.clientWidth; current.pageH = board.clientHeight; current.pages = 1; save(); }
+  if (isHome) sizeHome();
   if (!isHome && (current.pageW !== A4.w || current.pageH !== A4.h)) { toA4(current); save(); }
   if (!isHome) current.pages ||= 1;
-  zoom = fitZoom();
+  zoom = fitted = fitZoom();
   if (isHome) syncHome();
   render(); centre();
   setEditing(edit || (!isHome && !items.length)); // an empty board opens ready to fill
@@ -337,6 +345,29 @@ function sizeBoard() {
   board.style.height = h + "px";
 }
 $("back").addEventListener("click", () => openBoard(home));
+// my boards takes the size of the panel the first time it's opened. Chrome can show the panel before it has its
+// real size (just a sliver wide), so wait until it's a proper size; until then it just fits the box
+const PANEL_MIN = 200;
+function sizeHome() {
+  if (home.pageW || board.clientWidth < PANEL_MIN) return;
+  Object.assign(home, { pageW: board.clientWidth, pageH: board.clientHeight, pages: 1 });
+  home.items = home.items.filter((it) => it.type !== "board"); // covers go back in at the new size (syncHome)
+  if (current === home) items = home.items;
+  save();
+}
+// when the panel changes size, fit the board to it again. Chrome often opens the panel with no width at all
+// for a moment: fitted then was 0, which drew everything at size 0, so boards looked erased.
+// So refit whenever it changes (it's opening, or you drag its edge),
+// staying as zoomed in as you were
+addEventListener("resize", () => {
+  if (!current) return;
+  // (if the panel had no width yet, there was nothing to fit: just fit it now)
+  const closer = fitted > 0 && zoom > 0 && Number.isFinite(zoom / fitted) ? zoom / fitted : 1;
+  sizeBoard();
+  if (current === home && !home.pageW) { sizeHome(); if (home.pageW) return openBoard(home, editing); }
+  zoom = (fitted = fitZoom()) * closer;
+  render();
+});
 
 // ---------- drag a picture from any web page onto the board ----------
 // a web page hands over the picture's link (as html with an <img>, or as a plain link)
@@ -425,19 +456,20 @@ $("redo").addEventListener("click", () => { if (future.length) { past.push(snap(
 // ---------- the board ----------
 // a board is one A4 page; my boards is a screen big, times however many pages its covers fill.
 // both are scaled to fit wherever they're shown, so nothing gets squashed in split view
-const pageW = () => current.pageW;
-const pageH = () => current.pageH;
+const pageW = () => current.pageW || board.clientWidth || 1;
+const pageH = () => current.pageH || board.clientHeight || 1;
 const ADD_PAGE_SPACE = 56; // room under a board's last page for its "+ add page" button
 const fitZoom = () => Math.min(board.clientWidth / pageW(), (board.clientHeight - (current === home ? 0 : ADD_PAGE_SPACE)) / pageH());
 // my boards grows sideways (pages of covers); a board grows downwards (A4 pages you add)
 const W = () => pageW();
 const H = () => pageH() * (current.pages || 1);
 let zoom = 1;
+let fitted = 1; // the zoom that fits the page in the panel, as last worked out
 function sizeCanvas() {
   canvas.style.width = W() + "px";
   canvas.style.height = H() + "px";
   canvas.style.transform = `scale(${zoom})`;
-  canvas.style.background = bgCss(current.bg);
+  canvas.style.background = current === home ? "#fbf4f1" : bgCss(current.bg); // my boards stays the panel's own cream
   zoomer.style.width = W() * zoom + "px";
   zoomer.style.height = H() * zoom + "px";
   zoomer.style.margin = "0 auto"; // the page sits in the middle of the panel
@@ -1209,7 +1241,7 @@ function cleanBoard(b) {
     pageW: size(b.pageW, A4.w),
     pageH: size(b.pageH, A4.h),
     pages: Math.min(100, Math.max(1, Math.floor(numOr(b.pages, 1)))),
-    bg: typeof b.bg === "string" && Object.hasOwn(BGS, b.bg) ? b.bg : "pink",
+    bg: typeof b.bg === "string" && Object.hasOwn(BGS, b.bg) ? b.bg : "cream",
     items: b.items.map(cleanItem).filter(Boolean),
   };
   if (Number.isFinite(b.created)) out.created = b.created;

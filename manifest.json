@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Pinup",
   "short_name": "Pinup",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A visual board beside any website: gather pictures and notes for vision boards, goals or products, then print or download.",
   "permissions": [
     "sidePanel",

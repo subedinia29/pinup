@@ -2,12 +2,12 @@
 // "Save as PDF" in that window is the way to keep a copy.
 
 const KEY = "makeupBoards";
-// board backgrounds: four pastels and a cork board (anything else, like my boards or older boards, stays plain cream)
+// board backgrounds: cream (the default, a touch warmer than Pinup itself so the page stands out), pink, blue and a cork board
+// (anything else, like my boards or older boards, stays plain cream)
 const BGS = {
+  cream: "#fdf5e6",
   pink: "#f9d5df",
   blue: "#d4e6f7",
-  yellow: "#fbf0c4",
-  green: "#d6efd8",
   // cork: speckled noise drawn by a tiny svg, on a warm brown
   cork:
     `url("data:image/svg+xml,${encodeURIComponent(
