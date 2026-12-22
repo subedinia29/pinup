@@ -1,5 +1,7 @@
 # Pinup (Chrome extension)
 
+![A Pinup board called "tokyo trip" open in the side panel beside a website](docs/pinup.png)
+
 Keep a board open in Chrome's side panel while you browse any website. Make boards, drag pictures onto them, add words, and print them.
 
 This folder is the whole extension. [How Pinup works](docs/how-it-works.md) explains the code.
