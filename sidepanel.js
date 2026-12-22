@@ -1,14 +1,11 @@
-// Pinup: the side panel.
-// Boards are kept in chrome.storage.local. Pictures from websites are kept as links;
-// pictures dragged in from your computer are kept as a copy (one storage key each, "img:<id>").
+// The side panel app. Boards live in chrome.storage.local; web pictures are kept as links,
+// pictures from the computer as full copies under their own "img:<id>" keys.
 
 // ---------- data ----------
 const KEY = "makeupBoards";
 const newId = () => "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-// each board: a name, an A4 page, a background, and the things placed on it
-const A4 = { w: 595, h: 842 }; // every board is one portrait A4 page (in points), so it prints the way it looks
+const A4 = { w: 595, h: 842 }; // one A4 page in points
 const newBoard = (name = "") => ({ id: newId(), name, created: Date.now(), pageW: A4.w, pageH: A4.h, pages: 1, bg: "cream", items: [] });
-// boards made before A4: shrink what's on them to fit one A4 page
 function toA4(b) {
   const oldW = (b.pageW || A4.w) * (b.pages || 1), oldH = b.pageH || A4.h;
   const s = Math.min(1, A4.w / oldW, A4.h / oldH);
@@ -18,12 +15,11 @@ function toA4(b) {
   });
   Object.assign(b, { pageW: A4.w, pageH: A4.h, pages: 1 });
 }
-// "home" is your boards board: every board sits on it, and you tap one to go inside
 let home, boards;
-// chrome.storage hands data back with its keys sorted, so compare with keys sorted too
+// chrome.storage returns keys sorted, so compare with sorted keys
 const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 let lastSaved = "";
-const mySaves = new Set(); // so the panel doesn't react to its own saves
+const mySaves = new Set(); // lets the panel ignore its own saves
 function save() {
   const json = stable({ home, boards });
   if (json === lastSaved) return;
@@ -32,11 +28,10 @@ function save() {
   if (mySaves.size > 50) mySaves.delete(mySaves.values().next().value);
   chrome.storage.local.set({ [KEY]: JSON.parse(json) }).then(() => saveNote(false), (err) => {
     console.warn("couldn't save", err);
-    lastSaved = ""; // try again with the next change
+    lastSaved = "";
     saveNote(true);
   });
 }
-// if saving ever fails (say the disk is full), say so instead of failing quietly
 function saveNote(show) {
   let n = document.getElementById("save-note");
   if (!show) return n?.remove();
@@ -48,7 +43,7 @@ function saveNote(show) {
   n.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:50;margin:0;padding:10px 14px;border-radius:999px;background:#2b1d1f;color:#fbf4f1;font-size:13px;text-align:center";
   document.body.appendChild(n);
 }
-// my boards used to grow sideways a screen at a time; now it grows downward like a board
+// older versions grew my boards sideways
 function homeDownward() {
   if (home.down) return;
   const pw = home.pageW, ph = home.pageH;
@@ -62,29 +57,24 @@ async function load() {
   const data = (await chrome.storage.local.get(KEY))[KEY];
   if (data) ({ home, boards } = data);
   else {
-    // no starter board: you start on an empty home and make your own
-    // my boards is cream, and as big as the panel it's first opened in (openBoard sets its size)
     home = { id: "home", name: "my boards", created: Date.now(), pages: 1, bg: "cream", items: [] };
     boards = [];
   }
-  // my boards was sometimes made like a board (pink, one A4 page), so it only filled half the panel:
-  // make it cream and panel-sized again, and line its covers up fresh
+  // older versions could save my boards as an A4 page, or at a sliver width while the panel was opening
   if (home.bg === "pink" && home.pageW === A4.w && home.pageH === A4.h) {
     home.bg = "cream";
     delete home.pageW; delete home.pageH; home.pages = 1;
     home.items = home.items.filter((it) => it.type !== "board");
   }
-  // my boards could also be sized while the panel was still opening (a sliver wide), which made its covers tiny:
-  // size it again from the panel, and line its covers up fresh
   if (home.pageW && home.pageW < PANEL_MIN) {
     delete home.pageW; delete home.pageH; home.pages = 1;
     home.items = home.items.filter((it) => it.type !== "board");
   }
   boards.forEach((b) => (b.id ||= newId()));
-  // backgrounds that were taken away (yellow, green) become cream
+  // backgrounds removed in 1.0.1
   boards.forEach((b) => { if (!Object.hasOwn(BGS, b.bg)) b.bg = "cream"; });
   homeDownward();
-  // pictures left in the old "unplaced" pile go onto their board, in the middle
+  // older versions had an "unplaced" pile
   [home, ...boards].forEach((b) => {
     (b.unplaced || []).forEach((u, n) => b.items.push(guessedImage(u.src, n)));
     delete b.unplaced;
@@ -93,21 +83,18 @@ async function load() {
 }
 
 // ---------- pictures from your computer ----------
-// kept as their own storage keys so the boards themselves stay small
-const localImgs = new Map(); // "img:<id>" -> data url
-const fileNames = new Map(); // "img:<id>" -> the file's own name, for downloading
+const localImgs = new Map();
+const fileNames = new Map();
 const srcOf = (src) => (src && src.startsWith("img:") ? localImgs.get(src) || "" : src);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const imgTag = (src, alt = "", cls = "") => `<img src="${esc(srcOf(src))}" alt="${esc(alt)}"${cls ? ` class="${esc(cls)}"` : ""}>`;
-// the only kinds of picture link Pinup keeps: web pictures (http/https), pictures inside the page (data:image/...),
-// and its own copies of your files ("img:<id>"). Anything else (javascript:, file:, chrome:, blob:...) is turned away.
+// the only picture links Pinup keeps; javascript:, file:, blob: and the rest are refused
 const webSrc = (s) => typeof s === "string" && /^(https?:\/\/|data:image\/)/i.test(s);
 const okSrc = (s) => webSrc(s) || (typeof s === "string" && /^img:[a-z0-9]+$/i.test(s));
 async function loadLocalImgs() {
   const all = await chrome.storage.local.get(null);
-  // tidy away copies no board uses any more. Check against the boards as saved right now (another
-  // window may have just saved one), and never touch a copy kept in the last day: another window
-  // may have kept it a moment ago and not saved its board yet.
+  // Remove copies no board uses. Compare with what's saved now, and leave copies from the last day,
+  // because another window may not have saved its board yet.
   const used = new Set();
   const saved = all[KEY] || { home, boards };
   const recent = (k) => Date.now() - parseInt(k.slice(5, -4), 36) < 864e5;
@@ -122,7 +109,6 @@ async function loadLocalImgs() {
   });
   if (unused.length) chrome.storage.local.remove(unused);
 }
-// keep a picture file exactly as it is (full quality), so it can be downloaded again later
 async function keepFile(file) {
   const bmp = await createImageBitmap(file);
   const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
@@ -131,19 +117,19 @@ async function keepFile(file) {
   await chrome.storage.local.set({ [key]: url, ["name:" + key]: file.name });
   return { src: key, ratio: bmp.height / bmp.width };
 }
-// when a board was made: saved on new boards; older boards have the time inside their id ("b" + time + 4 letters)
+// older boards only have their creation time inside their id
 function createdOn(b) {
   const t = b.created || parseInt(b.id.slice(1, -4), 36);
   if (!t || t < 1.5e12 || t > Date.now() + 864e5) return "a while ago";
   return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 }
 const findBoard = (id) => boards.find((b) => b.id === id);
-let current = null; // the open board
+let current = null;
 let items = [];
 
 const $ = (id) => document.getElementById(id);
 
-// ---------- icons: buttons are small pictures, with their name as a hover tip and for screen readers ----------
+// ---------- icons ----------
 const CREAM = "#fbf4f1";
 const ICONS = {
   back: '<path d="M15 18l-6-6 6-6"/>',
@@ -177,13 +163,10 @@ document.querySelectorAll("[data-icon]").forEach((el) => setIcon(el, el.dataset.
 const board = $("board"), zoomer = $("zoomer"), canvas = $("canvas");
 const nameOf = (b) => b.name || "untitled";
 
-// board backgrounds: cream (the default, a touch warmer than Pinup itself so the page stands out), pink, blue and a cork board
-// (anything else, like my boards or older boards, stays plain cream)
 const BGS = {
   cream: "#fdf5e6",
   pink: "#f9d5df",
   blue: "#d4e6f7",
-  // cork: speckled noise drawn by a tiny svg, on a warm brown
   cork:
     `url("data:image/svg+xml,${encodeURIComponent(
       "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'>" +
@@ -202,20 +185,18 @@ function show() {
 }
 
 // ---------- boards ----------
-// the edges of a group of things
 function bounds(list) {
   const xs = list.map((it) => it.x), ys = list.map((it) => it.y);
   const x2 = list.map((it) => it.x + it.w), y2 = list.map((it) => it.y + (it.h || 30));
   return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...x2) - Math.min(...xs), h: Math.max(...y2) - Math.min(...ys) };
 }
 
-// a board's cover: the whole board zoomed out, just far enough to fit everything placed on it
 function buildCover(b, size) {
   const box = document.createElement("div");
   box.className = "cover";
   box.style.background = bgCss(b.bg);
   const list = b.items.filter((it) => it.type !== "board");
-  if (b.cover) box.insertAdjacentHTML("beforeend", imgTag(b.cover, "", "cover-pic")); // a chosen cover picture
+  if (b.cover) box.insertAdjacentHTML("beforeend", imgTag(b.cover, "", "cover-pic"));
   else if (list.length) {
     const bb = bounds(list);
     const s = size / Math.max(bb.w, bb.h);
@@ -238,11 +219,8 @@ function buildCover(b, size) {
   return box;
 }
 
-// the first empty spot on my boards for another board (adding a page when it's full)
-// my boards is always two columns of covers: each cover is half the width, less the gaps
 const HOME_GAP = 16;
 const coverSize = () => Math.floor(((home.pageW || 400) - HOME_GAP * 3) / 2);
-// spot n in the grid: down the left column until the page is full, then down the right column, then the next page
 function gridSpot(n, size = coverSize()) {
   const gap = HOME_GAP, ph = home.pageH || 400;
   const rows = Math.max(1, Math.floor((ph - gap) / (size + gap)));
@@ -261,7 +239,6 @@ function freeSpot(size = coverSize()) {
   return { x: HOME_GAP, y: HOME_GAP };
 }
 
-// every board has a spot on my boards: covers stay where you arranged them, new boards go in the first empty spot
 function syncHome() {
   home.items = home.items.filter((it) => it.type !== "board" || findBoard(it.id));
   boards.forEach((b) => {
@@ -271,7 +248,6 @@ function syncHome() {
   save();
 }
 
-// + new board: name it, then go inside a blank board
 function askNewBoard() {
   $("new-name").value = "";
   $("new-sheet").hidden = false;
@@ -288,7 +264,6 @@ $("new-form").addEventListener("submit", (e) => {
   syncHome();
   openBoard(b, true);
 });
-// esc closes whichever sheet is open
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") document.querySelectorAll("#new-sheet, #send-sheet, #bg-sheet, #dl-sheet, #cover-sheet, #backup-sheet").forEach((s) => (s.hidden = true));
 });
@@ -315,7 +290,7 @@ function openBoard(b, edit = false) {
   $("download").hidden = isHome;
   $("add-page").hidden = isHome;
   $("line-up").hidden = !isHome;
-  if (isHome) { $("edit").textContent = "arrange"; $("edit").title = ""; $("edit").removeAttribute("aria-label"); } // a word on my boards
+  if (isHome) { $("edit").textContent = "arrange"; $("edit").title = ""; $("edit").removeAttribute("aria-label"); }
   else setIcon($("edit"), "edit", "edit board");
   $("edit").classList.toggle("px-3", isHome); $("edit").classList.toggle("text-sm", isHome);
   $("space").classList.toggle("home", isHome);
@@ -327,41 +302,34 @@ function openBoard(b, edit = false) {
   if (!isHome) $("created").textContent = "created " + createdOn(current);
   show();
   sizeBoard();
-  // my boards is as big as the screen it was first opened on; a board is always one A4 page
   if (isHome) sizeHome();
   if (!isHome && (current.pageW !== A4.w || current.pageH !== A4.h)) { toA4(current); save(); }
   if (!isHome) current.pages ||= 1;
   zoom = fitted = fitZoom();
   if (isHome) syncHome();
   render(); centre();
-  setEditing(edit || (!isHome && !items.length)); // an empty board opens ready to fill
+  setEditing(edit || (!isHome && !items.length));
 }
 
 $("name").addEventListener("input", () => { current.name = $("name").value; save(); });
-// the board box fills the rest of the screen (a board's box stops at the bottom of its A4 page)
 function sizeBoard() {
   let h = Math.max(300, innerHeight - board.getBoundingClientRect().top - 16);
   if (current !== home && (current.pages || 1) === 1) h = Math.min(h, Math.ceil(board.clientWidth * (A4.h / A4.w)) + 2 + ADD_PAGE_SPACE);
   board.style.height = h + "px";
 }
 $("back").addEventListener("click", () => openBoard(home));
-// my boards takes the size of the panel the first time it's opened. Chrome can show the panel before it has its
-// real size (just a sliver wide), so wait until it's a proper size; until then it just fits the box
+// Chrome can open the panel at 0px wide for a moment, so wait for a real width
 const PANEL_MIN = 200;
 function sizeHome() {
   if (home.pageW || board.clientWidth < PANEL_MIN) return;
   Object.assign(home, { pageW: board.clientWidth, pageH: board.clientHeight, pages: 1 });
-  home.items = home.items.filter((it) => it.type !== "board"); // covers go back in at the new size (syncHome)
+  home.items = home.items.filter((it) => it.type !== "board");
   if (current === home) items = home.items;
   save();
 }
-// when the panel changes size, fit the board to it again. Chrome often opens the panel with no width at all
-// for a moment: fitted then was 0, which drew everything at size 0, so boards looked erased.
-// So refit whenever it changes (it's opening, or you drag its edge),
-// staying as zoomed in as you were
+// refit when the panel changes size, keeping how far you'd zoomed in
 addEventListener("resize", () => {
   if (!current) return;
-  // (if the panel had no width yet, there was nothing to fit: just fit it now)
   const closer = fitted > 0 && zoom > 0 && Number.isFinite(zoom / fitted) ? zoom / fitted : 1;
   sizeBoard();
   if (current === home && !home.pageW) { sizeHome(); if (home.pageW) return openBoard(home, editing); }
@@ -370,7 +338,6 @@ addEventListener("resize", () => {
 });
 
 // ---------- drag a picture from any web page onto the board ----------
-// a web page hands over the picture's link (as html with an <img>, or as a plain link)
 function droppedSrc(dt) {
   const html = dt.getData("text/html");
   const m = html && html.match(/<img[^>]+src=["']([^"']+)["']/i);
@@ -381,7 +348,7 @@ function droppedSrc(dt) {
 }
 board.addEventListener("dragover", (e) => {
   const t = e.dataTransfer.types;
-  if (current === home) return; // pictures go on a board, not on "my boards"
+  if (current === home) return;
   if (!t.includes("text/html") && !t.includes("text/uri-list") && !t.includes("Files")) return;
   e.preventDefault();
   board.classList.add("drop-here");
@@ -396,8 +363,7 @@ board.addEventListener("drop", async (e) => {
   e.preventDefault();
   const onto = current;
   const r = canvas.getBoundingClientRect();
-  const px = (e.clientX - r.left) / zoom, py = (e.clientY - r.top) / zoom; // where it was dropped, in board pixels
-  // a link from a website, or copies of picture files from your computer (side by side)
+  const px = (e.clientX - r.left) / zoom, py = (e.clientY - r.top) / zoom;
   const found = [];
   if (src) {
     let ratio = 1.25;
@@ -415,7 +381,6 @@ board.addEventListener("drop", async (e) => {
   });
   save(); render();
 });
-// a picture added by right-click lands in the middle with a guessed shape; once it loads, give it its real shape
 function guessedImage(src, n = 0) {
   return { type: "image", src, x: Math.round((A4.w - 200) / 2) + n * 16, y: Math.round((A4.h - 250) / 2) + n * 16, w: 200, h: 250, guess: true };
 }
@@ -454,28 +419,24 @@ $("undo").addEventListener("click", () => { if (past.length) { future.push(snap(
 $("redo").addEventListener("click", () => { if (future.length) { past.push(snap()); restore(future.pop()); } });
 
 // ---------- the board ----------
-// a board is one A4 page; my boards is a screen big, times however many pages its covers fill.
-// both are scaled to fit wherever they're shown, so nothing gets squashed in split view
 const pageW = () => current.pageW || board.clientWidth || 1;
 const pageH = () => current.pageH || board.clientHeight || 1;
-const ADD_PAGE_SPACE = 56; // room under a board's last page for its "+ add page" button
+const ADD_PAGE_SPACE = 56;
 const fitZoom = () => Math.min(board.clientWidth / pageW(), (board.clientHeight - (current === home ? 0 : ADD_PAGE_SPACE)) / pageH());
-// my boards grows sideways (pages of covers); a board grows downwards (A4 pages you add)
 const W = () => pageW();
 const H = () => pageH() * (current.pages || 1);
 let zoom = 1;
-let fitted = 1; // the zoom that fits the page in the panel, as last worked out
+let fitted = 1;
 function sizeCanvas() {
   canvas.style.width = W() + "px";
   canvas.style.height = H() + "px";
   canvas.style.transform = `scale(${zoom})`;
-  canvas.style.background = current === home ? "#fbf4f1" : bgCss(current.bg); // my boards stays the panel's own cream
+  canvas.style.background = current === home ? "#fbf4f1" : bgCss(current.bg);
   zoomer.style.width = W() * zoom + "px";
   zoomer.style.height = H() * zoom + "px";
-  zoomer.style.margin = "0 auto"; // the page sits in the middle of the panel
+  zoomer.style.margin = "0 auto";
 }
 
-// keep a thing inside the board's edges (shrinking it if it's too big)
 function fit(it) {
   const h = it.h || 30;
   if (it.w > W()) { if (it.type !== "text") it.h = Math.round(it.h * (W() / it.w)); it.w = W(); }
@@ -484,7 +445,6 @@ function fit(it) {
   it.y = Math.round(Math.min(Math.max(0, it.y), H() - (it.h || h)));
 }
 
-// start looking at the things placed
 function centre() {
   const bb = items.length ? bounds(items) : { x: 0, w: 0 };
   board.scrollLeft = (bb.x + bb.w / 2) * zoom - board.clientWidth / 2;
@@ -494,7 +454,6 @@ function centre() {
 function render() {
   sizeCanvas();
   canvas.innerHTML = "";
-  // a board's pages: a dashed line where each new page starts, with its number (and × to remove it while editing)
   if (current !== home) for (let k = 1; k < (current.pages || 1); k++) {
     const line = document.createElement("div");
     line.className = "page-break";
@@ -505,7 +464,7 @@ function render() {
   $("empty-home").hidden = !(current === home && !boards.length);
   $("empty-board").hidden = current === home || items.length > 0;
   items.forEach((it, i) => {
-    if (it.type === "board" && !findBoard(it.id)) return; // a board that's been deleted
+    if (it.type === "board" && !findBoard(it.id)) return;
     fit(it);
     const el = document.createElement("div");
     el.className = "item";
@@ -549,14 +508,13 @@ function render() {
     h.setAttribute("aria-label", "resize");
     el.appendChild(h);
     canvas.appendChild(el);
-    if (it.type === "text") { it.h = el.offsetHeight; fit(it); el.style.top = it.y + "px"; } // remember text height for the cover
+    if (it.type === "text") { it.h = el.offsetHeight; fit(it); el.style.top = it.y + "px"; } // covers need the text's height
   });
   save();
   renderSelectBar();
 }
 let typingFrom = null;
 
-// where the middle of the current view is, in board pixels
 const viewMiddle = () => ({ x: (board.scrollLeft + board.clientWidth / 2) / zoom, y: Math.min(H() - pageH() / 2, (board.scrollTop + board.clientHeight / 2) / zoom) });
 
 $("add-text").addEventListener("click", () => {
@@ -568,14 +526,12 @@ $("add-text").addEventListener("click", () => {
   selected.clear(); selected.add(it);
   save(); render();
   const t = canvas.lastChild.querySelector(".text");
-  typingFrom = null; // already recorded
+  typingFrom = null;
   t.focus();
   document.getSelection().selectAllChildren(t);
 });
 
 // ---------- selecting ----------
-// tap something to select it (tap more to add them), tap it again to unselect.
-// tap a selected text again to type in it. tap empty space to unselect everything.
 const selected = new Set();
 const groupOf = (it) => (it.group ? items.filter((o) => o.group === it.group) : [it]);
 function clearSelection() { selected.clear(); canvas.querySelectorAll(".item.selected").forEach((el) => el.classList.remove("selected")); renderSelectBar(); }
@@ -583,7 +539,6 @@ function markSelected() {
   canvas.querySelectorAll(".item").forEach((el) => el.classList.toggle("selected", selected.has(items[el.dataset.i])));
   renderSelectBar();
 }
-// with more than one thing selected, a box goes round them all; its corner circle shrinks or grows them together
 function drawSelBox() {
   let box = canvas.querySelector(".sel-box");
   if (selected.size < 2 || !editing) return box?.remove();
@@ -597,10 +552,9 @@ function drawSelBox() {
   Object.assign(box.style, { left: bb.x + "px", top: bb.y + "px", width: bb.w + "px", height: bb.h + "px" });
 }
 const elOf = (it) => canvas.querySelector(`.item[data-i="${items.indexOf(it)}"]`);
-const fsOf = (it) => it.fs || 16; // text size
+const fsOf = (it) => it.fs || 16;
 function renderSelectBar() {
   drawSelBox();
-  // on my boards the selection is whole boards: they can be duplicated, not moved or copied into another board
   document.querySelectorAll("[data-send]").forEach((b) => (b.hidden = current === home));
   $("duplicate").hidden = current !== home;
   $("set-cover").hidden = current !== home;
@@ -614,7 +568,6 @@ function renderSelectBar() {
   $("group").setAttribute("aria-pressed", String(!!allOneGroup));
   $("group").disabled = sel.length < 2;
   document.querySelectorAll("[data-tidy]").forEach((b) => (b.disabled = sel.length < 2));
-  // text color: only when some text is selected; shows the first text's color
   const texts = sel.filter((it) => it.type === "text");
   $("text-color").hidden = !texts.length;
   $("text-font").hidden = !texts.length;
@@ -626,7 +579,6 @@ function renderSelectBar() {
     $("text-color-input").value = c;
   }
 }
-// the bar along the bottom covers the corner of the board: lift the zoom buttons above it while it shows
 function liftZoom() {
   const bar = $("select-bar"), btns = $("zoom-btns");
   btns.style.transform = "";
@@ -635,7 +587,6 @@ function liftZoom() {
   if (overlap > 0) btns.style.transform = `translateY(${-overlap}px)`;
 }
 addEventListener("resize", liftZoom);
-// smaller / bigger text: steps of about 20%, between 6px and 400px
 document.querySelectorAll("[data-size]").forEach((btn) => btn.addEventListener("click", () => {
   const texts = [...selected].filter((it) => it.type === "text");
   if (!texts.length) return;
@@ -647,7 +598,6 @@ document.querySelectorAll("[data-size]").forEach((btn) => btn.addEventListener("
     const t = el?.querySelector(".text");
     if (t) {
       t.style.fontSize = it.fs + "px";
-      // widen the box with the text so words don't wrap one per line
       it.w = Math.max(it.w, Math.min(W() - it.x, Math.round(it.w * k)));
       if (k > 1) el.style.width = it.w + "px";
       it.h = t.offsetHeight;
@@ -655,7 +605,6 @@ document.querySelectorAll("[data-size]").forEach((btn) => btn.addEventListener("
   });
   save(); drawSelBox();
 }));
-// cursive on/off for the selected text (Great Vibes, bundled in fonts/)
 $("text-font").addEventListener("click", () => {
   const texts = [...selected].filter((it) => it.type === "text");
   if (!texts.length) return;
@@ -668,7 +617,6 @@ $("text-font").addEventListener("click", () => {
   });
   save(); renderSelectBar();
 });
-// pick a color: the selected text changes as you drag around the picker, one undo step per pick
 let colorPicking = false;
 $("text-color-input").addEventListener("input", (e) => {
   if (!colorPicking) { record(); colorPicking = true; }
@@ -681,7 +629,7 @@ $("text-color-input").addEventListener("input", (e) => {
   $("text-color-dot").style.background = c;
 });
 $("text-color-input").addEventListener("change", () => { colorPicking = false; save(); });
-let skipClick = false; // a box-select ends with a click on the board; don't let it unselect
+let skipClick = false; // a box-select ends with a click, which shouldn't unselect
 canvas.addEventListener("click", (e) => {
   if (skipClick) return (skipClick = false);
   if (e.target === canvas && editing) return clearSelection();
@@ -691,8 +639,8 @@ canvas.addEventListener("click", (e) => {
 
 // ---------- moving and resizing ----------
 let drag = null;
-let box = null; // box-select: drag on empty board to select everything the box touches
-let scaling = null; // resizing everything selected from the selection box's corner
+let box = null;
+let scaling = null;
 canvas.addEventListener("pointerdown", (e) => {
   if (editing && e.target.matches(".sel-handle")) {
     const sel = [...selected];
@@ -717,7 +665,6 @@ canvas.addEventListener("pointerdown", (e) => {
   if (!el) return;
   const it = items[+el.dataset.i];
   if (e.target.matches(".remove") && it.type === "board") {
-    // deleting a whole board asks first, and can't be undone
     e.preventDefault();
     const b = findBoard(it.id);
     if (!confirm(`delete "${nameOf(b)}" and everything on it? this can't be undone.`)) return;
@@ -729,7 +676,6 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (!editing) return;
   if (e.target.matches(".remove")) {
-    // × takes it off the board (undo brings it back)
     record();
     items.splice(items.indexOf(it), 1);
     selected.delete(it);
@@ -737,8 +683,7 @@ canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     return;
   }
-  if (e.target.matches(".text") && document.activeElement === e.target) return; // already typing
-  // dragging a selected thing moves everything selected; otherwise it moves its group
+  if (e.target.matches(".text") && document.activeElement === e.target) return;
   const moving = selected.has(it) ? [...selected] : groupOf(it);
   drag = {
     el, it, before: snap(), resize: e.target.matches(".handle"), sx: e.clientX, sy: e.clientY, w: it.w, h: it.h, moved: false,
@@ -765,7 +710,6 @@ canvas.addEventListener("pointermove", (e) => {
     return;
   }
   if (scaling) {
-    // scale about the box's top-left corner, keeping everything on the page
     const { bb } = scaling;
     let s = (bb.w + (e.clientX - scaling.sx) / zoom) / bb.w;
     s = Math.max(20 / Math.min(...scaling.start.map((o) => o.w)), Math.min(s, (W() - bb.x) / bb.w, (H() - bb.y) / bb.h));
@@ -785,7 +729,6 @@ canvas.addEventListener("pointermove", (e) => {
   if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
   const { el, it } = drag;
   if (drag.resize) {
-    // grow until it touches the board's edge
     let w = Math.max(40, Math.round(drag.w + dx));
     w = Math.min(w, W() - it.x);
     if (it.type !== "text") w = Math.min(w, Math.floor((H() - it.y) * (drag.w / drag.h)));
@@ -794,7 +737,6 @@ canvas.addEventListener("pointermove", (e) => {
     if (it.type !== "text") { it.h = Math.round(it.w * (drag.h / drag.w)); el.style.height = it.h + "px"; }
     else it.h = el.offsetHeight;
   } else {
-    // keep the whole moving set inside the board
     const bb = drag.bb;
     dx = Math.min(Math.max(dx, -bb.x), W() - (bb.x + bb.w));
     dy = Math.min(Math.max(dy, -bb.y), H() - (bb.y + bb.h));
@@ -822,12 +764,11 @@ canvas.addEventListener("pointerup", () => {
   const { el, it, moved, resize, before } = drag;
   drag = null;
   if (moved || resize) { record(before); save(); return; }
-  // a tap
   const g = groupOf(it);
   if (it.type === "text" && selected.has(it) && selected.size === 1) {
     const t = el.querySelector(".text");
     t.focus();
-    document.getSelection().collapse(t, t.childNodes.length); // cursor at the end
+    document.getSelection().collapse(t, t.childNodes.length);
     return;
   }
   if (selected.has(it)) g.forEach((m) => selected.delete(m));
@@ -835,7 +776,7 @@ canvas.addEventListener("pointerup", () => {
   markSelected();
 });
 
-// ---------- tidy up: row, grid, stack ----------
+// ---------- tidy up ----------
 const GAP = 12;
 document.querySelectorAll("[data-tidy]").forEach((b) =>
   b.addEventListener("click", () => {
@@ -859,7 +800,6 @@ document.querySelectorAll("[data-tidy]").forEach((b) =>
     } else {
       sel.forEach((it, n) => { it.x = bb.x + n * 16; it.y = bb.y + n * 16; });
     }
-    // if it doesn't fit on the board, shrink the whole arrangement until it does
     const nb = bounds(sel);
     const s = Math.min(1, W() / nb.w, H() / nb.h);
     const x0 = Math.max(0, Math.min(nb.x, W() - nb.w * s));
@@ -885,11 +825,11 @@ $("group").addEventListener("click", () => {
   save(); renderSelectBar();
 });
 
-// ---------- layers: to front / to back ----------
+// ---------- layers ----------
 function layer(toFront) {
   if (!selected.size) return;
   record();
-  const sel = items.filter((it) => selected.has(it)); // keep their order among themselves
+  const sel = items.filter((it) => selected.has(it));
   const rest = items.filter((it) => !selected.has(it));
   items.length = 0;
   items.push(...(toFront ? [...rest, ...sel] : [...sel, ...rest]));
@@ -917,7 +857,7 @@ $("send-sheet").addEventListener("click", (e) => {
   if (!b) return;
   const target = boards[b.dataset.sendTo];
   const sel = items.filter((it) => selected.has(it) && it.type !== "board");
-  // copies get their own group ids so they don't join groups already there
+  // new group ids, so copies don't join groups already there
   const newIds = {};
   const copies = sel.map((it) => {
     const c = JSON.parse(JSON.stringify(it));
@@ -937,7 +877,7 @@ $("send-sheet").addEventListener("click", (e) => {
   $("send-sheet").hidden = true;
 });
 
-// ---------- pages: add an A4 page below; remove one (and what's only on it) ----------
+// ---------- pages ----------
 $("add-page").addEventListener("click", () => {
   record();
   current.pages = (current.pages || 1) + 1;
@@ -953,36 +893,34 @@ canvas.addEventListener("pointerdown", (e) => {
   if (onIt.length && !confirm(`remove page ${k + 1} and the ${onIt.length} thing${onIt.length > 1 ? "s" : ""} on it?`)) return;
   record();
   const keep = items.filter((it) => !onIt.includes(it));
-  keep.forEach((it) => { if (it.y >= top) it.y = Math.max(0, it.y - pageH()); }); // what was below moves up a page
+  keep.forEach((it) => { if (it.y >= top) it.y = Math.max(0, it.y - pageH()); });
   items.length = 0; items.push(...keep);
   current.pages--;
   selected.clear();
   save(); sizeBoard(); render();
 }, true);
 
-// ---------- duplicate boards (on my boards) ----------
+// ---------- duplicate boards ----------
 $("duplicate").addEventListener("click", () => {
   const picked = [...selected].filter((it) => it.type === "board").map((it) => findBoard(it.id)).filter(Boolean);
   if (!picked.length) return;
   selected.clear();
   picked.forEach((b) => {
-    const copy = JSON.parse(JSON.stringify(b)); // pictures from your computer are shared by both boards, not copied twice
+    const copy = JSON.parse(JSON.stringify(b));
     Object.assign(copy, { id: newId(), name: nameOf(b) + " copy", created: Date.now() });
     boards.push(copy);
   });
-  past = []; future = []; updateUndo(); // a new board can't be undone from my boards; delete it with its ×
+  past = []; future = []; updateUndo();
   syncHome(); render();
 });
 
-// ---------- my boards: line every board up in a same-size grid, oldest board first ----------
+// ---------- my boards ----------
 $("line-up").addEventListener("click", () => {
   const covers = home.items.filter((it) => it.type === "board").sort((a, b) => boards.findIndex((x) => x.id === a.id) - boards.findIndex((x) => x.id === b.id));
   if (!covers.length) return;
   record();
-  // always two columns, filling the width: left column down the page first, then the right
   const gap = HOME_GAP, ph = home.pageH || 400, size = coverSize();
   covers.forEach((it, n) => { const { x, y } = gridSpot(n, size); Object.assign(it, { x, y, w: size, h: size }); });
-  // other things on my boards (notes, pictures) move below the grid so nothing overlaps
   const bottom = Math.max(...covers.map((it) => it.y + size + gap));
   const others = home.items.filter((it) => it.type !== "board");
   if (others.length) {
@@ -996,7 +934,7 @@ $("line-up").addEventListener("click", () => {
   save(); render();
 });
 
-// ---------- a board's cover picture: one of its own pictures, one from your computer, or none ----------
+// ---------- a board's cover picture ----------
 let coverFor = null;
 $("set-cover").addEventListener("click", () => {
   const it = [...selected].find((s) => s.type === "board");
@@ -1041,20 +979,18 @@ $("bg-sheet").addEventListener("click", (e) => {
   $("bg-sheet").hidden = true;
 });
 
-// ---------- zoom: pinch with two fingers (or on a trackpad), or the − / + buttons ----------
-// from the whole page in view up to 4 times closer; scroll around when zoomed in
+// ---------- zoom ----------
 function setZoom(z, cx = board.clientWidth / 2, cy = board.clientHeight / 2) {
   const fz = fitZoom();
-  const min = Math.min(fz, board.clientWidth / W()); // far enough out to see every page
+  const min = Math.min(fz, board.clientWidth / W());
   z = Math.min(fz * 4, Math.max(min, z));
-  const px = (board.scrollLeft + cx) / zoom, py = (board.scrollTop + cy) / zoom; // keep the spot between your fingers still
+  const px = (board.scrollLeft + cx) / zoom, py = (board.scrollTop + cy) / zoom;
   zoom = z;
   sizeCanvas();
   board.scrollLeft = px * zoom - cx;
   board.scrollTop = py * zoom - cy;
 }
-// how far zoomed in you are (1 = whole page in view). New pictures and text come in at the same size
-// on screen however close you are, so a picture dropped while zoomed in isn't huge
+// 1 = whole page in view; keeps new things the same size on screen when zoomed in
 const closeness = () => Math.max(1, zoom / fitZoom());
 $("zoom-in").addEventListener("click", () => setZoom(zoom * 1.25));
 $("zoom-out").addEventListener("click", () => setZoom(zoom / 1.25));
@@ -1080,14 +1016,12 @@ board.addEventListener("wheel", (e) => {
   setZoom(zoom * Math.exp(-e.deltaY / 100), e.clientX - r.left, e.clientY - r.top);
 }, { passive: false });
 
-// ---------- print: opens the board full size in a new tab, ready to print (or save as PDF) ----------
+// ---------- print ----------
 $("print").addEventListener("click", () => {
   chrome.tabs.create({ url: chrome.runtime.getURL("print.html?board=" + encodeURIComponent(current.id)) });
 });
 
-// ---------- download pictures: one into a folder in Downloads, or all of them as one .zip ----------
-// pictures from websites download from their link (as big as the website gave them);
-// pictures from your computer download as the very file you dragged in
+// ---------- download pictures ----------
 const cleanName = (t) => String(t).replace(/[\\/:*?"<>|~\u0000-\u001f]/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 80);
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif", "image/svg+xml": "svg", "image/bmp": "bmp" };
 function fileNameFor(src, n) {
@@ -1115,7 +1049,6 @@ function openDownloads() {
   $("dl-none").hidden = !!pics().length;
   $("dl-sheet").hidden = false;
 }
-// file names for a list of pictures, numbering any that would clash
 function namesFor(list) {
   const used = new Set();
   return list.map(([it, n]) => {
@@ -1138,8 +1071,6 @@ async function downloadOne(it, n) {
   } catch (err) { console.warn("couldn't download", it.src, err); }
   $("dl-sheet").hidden = true;
 }
-// download all: fetch every picture, pack them into one .zip, save that (so Chrome asks once at most).
-// reading pictures from websites needs Chrome's ok, asked for the first time only
 async function downloadAll() {
   const { folder, ask } = dlSettings();
   const list = pics().map((it, n) => [it, n]);
@@ -1181,12 +1112,11 @@ $("dl-sheet").addEventListener("click", (e) => {
 $("dl-all").addEventListener("click", () => {
   const needsWeb = pics().some((it) => !srcOf(it.src).startsWith("data:"));
   if (!needsWeb) return downloadAll();
-  // ask straight away, while it's still the click (Chrome only shows the question then).
-  // even without the ok, pictures from sites that share them still go in
+  // Chrome only shows the permission prompt during the click itself
   chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false).then(() => downloadAll());
 });
 
-// ---------- backup: every board and picture in one file, and bringing them back ----------
+// ---------- backup ----------
 const BACKUP_APP = "Pinup";
 function backupNote(text) { $("backup-note").textContent = text; $("backup-note").hidden = !text; }
 $("backup").addEventListener("click", () => { backupNote(""); $("backup-sheet").hidden = false; });
@@ -1208,9 +1138,7 @@ $("backup-save").addEventListener("click", async () => {
   } catch (err) { console.warn("couldn't save the backup", err); backupNote("couldn't save the backup"); }
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 });
-// restoring adds boards back; it never removes or changes a board you already have.
-// a backup file could have been edited by anyone, so only the parts Pinup itself writes are taken from it,
-// each checked for the right kind of value; everything else in the file is left behind.
+// Restoring only adds boards. A backup file could have been edited, so it's rebuilt from checked fields.
 const okItem = (it) => it && typeof it === "object" && ["image", "text"].includes(it.type) && [it.x, it.y, it.w].every(Number.isFinite);
 const okId = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id) && id !== "home";
 function okBoard(b) { return b && typeof b === "object" && okId(b.id) && Array.isArray(b.items) && b.items.every(okItem); }
@@ -1256,9 +1184,8 @@ $("backup-file").addEventListener("change", async (e) => {
   try { file = JSON.parse(await f.text()); } catch { return backupNote("that isn't a Pinup backup"); }
   if (file?.app !== BACKUP_APP || file.kind !== "backup" || !Array.isArray(file.data?.boards) || !file.data.boards.every(okBoard)) return backupNote("that isn't a Pinup backup");
   const have = new Set(boards.map((b) => b.id));
-  const add = file.data.boards.filter((b) => !have.has(b.id) && have.add(b.id)).map(cleanBoard); // (have.add also skips repeats inside the file)
+  const add = file.data.boards.filter((b) => !have.has(b.id) && have.add(b.id)).map(cleanBoard);
   if (!add.length) return backupNote("you already have every board in that backup");
-  // the pictures those boards use from your computer
   const pics = {};
   add.forEach((b) => [...b.items.map((it) => it.src), b.cover].forEach((k) => {
     if (typeof k === "string" && /^img:[a-z0-9]+$/i.test(k) && Object.hasOwn(file.images || {}, k) && typeof file.images[k] === "string" && file.images[k].startsWith("data:image/")) {
@@ -1266,7 +1193,7 @@ $("backup-file").addEventListener("change", async (e) => {
       if (typeof file.names?.[k] === "string") pics["name:" + k] = file.names[k].slice(0, 200);
     }
   }));
-  // never write over a picture you already have (the backup's copy would replace it on your other boards too)
+  // never overwrite a picture that's already here
   const kept = await chrome.storage.local.get(Object.keys(pics).filter((k) => k.startsWith("img:")));
   Object.keys(kept).forEach((k) => { delete pics[k]; delete pics["name:" + k]; });
   try { await chrome.storage.local.set(pics); } catch (err) { console.warn("couldn't restore pictures", err); return backupNote("couldn't restore that backup"); }
@@ -1279,10 +1206,9 @@ $("backup-file").addEventListener("change", async (e) => {
 });
 
 // ---------- start ----------
-// if boards change somewhere else (right-click "add to board"), show the change
+// changes made elsewhere, such as right-click "add to board"
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  // a picture from your computer kept by another window
   Object.entries(changes).forEach(([k, c]) => k.startsWith("img:") && c.newValue && localImgs.set(k, c.newValue));
   if (!changes[KEY]) return;
   const next = changes[KEY].newValue;

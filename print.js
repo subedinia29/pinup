@@ -1,14 +1,10 @@
-// Draws one board full size (scaled to the paper) and opens the print window.
-// "Save as PDF" in that window is the way to keep a copy.
+// Draws one board at paper size and opens the print window.
 
 const KEY = "makeupBoards";
-// board backgrounds: cream (the default, a touch warmer than Pinup itself so the page stands out), pink, blue and a cork board
-// (anything else, like my boards or older boards, stays plain cream)
 const BGS = {
   cream: "#fdf5e6",
   pink: "#f9d5df",
   blue: "#d4e6f7",
-  // cork: speckled noise drawn by a tiny svg, on a warm brown
   cork:
     `url("data:image/svg+xml,${encodeURIComponent(
       "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'>" +
@@ -20,17 +16,16 @@ const BGS = {
     )}") 0 0 / 200px 200px, #c69766`,
 };
 const bgCss = (key) => (Object.hasOwn(BGS, key) ? BGS[key] : "#fbf4f1");
-// sizes and places are numbers; anything else (say from an edited backup) counts as 0, so it can't slip into the page
+// anything that isn't a number (say, from an edited backup) counts as 0
 const n = (v) => (Number.isFinite(+v) ? +v : 0);
 let all = {};
-const srcOf = (src) => (src && src.startsWith("img:") ? all[src] || "" : src); // pictures from your computer are kept under their own keys
+const srcOf = (src) => (src && src.startsWith("img:") ? all[src] || "" : src);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function bounds(list) {
   const xs = list.map((it) => it.x), ys = list.map((it) => it.y);
   const x2 = list.map((it) => it.x + it.w), y2 = list.map((it) => it.y + (it.h || 30));
   return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...x2) - Math.min(...xs), h: Math.max(...y2) - Math.min(...ys) };
 }
-// a board on "my boards" prints as its cover: its pictures zoomed out, with its name
 function cover(b, size) {
   if (b.cover) return `<div class="cover"><img src="${esc(srcOf(b.cover))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><span class="cover-name">${esc(b.name || "untitled")}</span></div>`;
   const list = b.items.filter((it) => it.type !== "board");
@@ -56,7 +51,6 @@ function cover(b, size) {
   if (!b) return (document.getElementById("note").textContent = "board not found");
   document.title = (b.name || "untitled") + " · print";
   document.getElementById("note").textContent = b.name || "untitled";
-  // each page (of a board or of my boards) gets its own sheet
   const W = n(b.pageW) || 595, H = n(b.pageH) || 842, sheets = Math.min(100, Math.max(1, Math.floor(n(b.pages) || 1)));
   const items = b.items.map((it) => {
     const pos = `left:${n(it.x)}px;top:${n(it.y)}px;width:${n(it.w)}px;` + (it.type !== "text" ? `height:${n(it.h)}px;` : "");
@@ -64,17 +58,15 @@ function cover(b, size) {
     if (it.type === "board") { const inner = boards.find((x) => x.id === it.id); return inner ? `<div style="${pos}">${cover(inner, it.w)}</div>` : ""; }
     return `<div class="text${it.font === "cursive" ? " cursive" : ""}" style="${pos}${it.fs ? `font-size:${n(it.fs)}px;` : ""}${it.color ? `color:${esc(it.color)};` : ""}">${esc(it.text)}</div>`;
   }).join("");
-  // an svg with a viewBox scales each page to fit the paper; every page shows its own slice of the board
+  // the viewBox scales each page to the paper; each svg shows its own page of the board
   const total = H * sheets;
   document.getElementById("out").innerHTML = Array.from({ length: sheets }, (_, k) =>
     `<svg viewBox="0 ${k * H} ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><foreignObject width="${W}" height="${total}">` +
     `<div xmlns="http://www.w3.org/1999/xhtml" class="sheet" style="width:${W}px;height:${total}px;background:${esc(bgCss(b.bg))}">${items}</div>` +
     `</foreignObject></svg>`).join("");
-  // wide boards print sideways
   const style = document.createElement("style");
   style.textContent = `@page { size: ${W > H ? "landscape" : "portrait"}; }`;
   document.head.appendChild(style);
-  // wait for the pictures (and the font), then print
   await document.fonts.ready;
   await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; }))));
   window.print();

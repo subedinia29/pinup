@@ -2,7 +2,7 @@
 
 Keep a board open in Chrome's side panel while you browse any website. Make boards, drag pictures onto them, add words, and print them.
 
-This folder is the whole extension. It came out of the `makeup tut` app's design experiments (`prototype/experiments/feed-masonry-3.html` and `side-panel.html` there).
+This folder is the whole extension. [How Pinup works](docs/how-it-works.md) explains the code.
 
 ## Try it in Chrome
 

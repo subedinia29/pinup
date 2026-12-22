@@ -1,4 +1,4 @@
-/* Source for sidepanel.css. After changing classes, rebuild with: npm install, then npm run build:css */
+/* Source for sidepanel.css. Rebuild with: npm run build:css */
 @import "tailwindcss";
 @source "./sidepanel.html";
 @source "./sidepanel.js";
@@ -17,7 +17,7 @@
   body { @apply bg-cream text-ink font-sans antialiased; }
 }
 
-/* Chrome gives extension pages its own body font and size; put ours back */
+/* overrides the body font Chrome gives extension pages */
 body { font-family: var(--font-sans); font-size: 16px; }
 .item { position: absolute; touch-action: none; }
 .item img, .mini img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; }
@@ -25,28 +25,25 @@ body { font-family: var(--font-sans); font-size: 16px; }
 .item .text { cursor: grab; }
 .item .text:focus { cursor: text; outline: 1px solid #eedfe1; }
 .item.selected { outline: 2px solid #2b1d1f; outline-offset: 2px; }
-#board { touch-action: pan-x pan-y; } /* two-finger pinch is handled by the page, not the browser */
+#board { touch-action: pan-x pan-y; } /* pinch is handled in sidepanel.js */
 #canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
-/* the board is locked until "edit board" is pressed */
+/* locked until "edit board" is pressed */
 #space:not(.editing) [data-edit-only], #space:not(.editing) .remove, #space:not(.editing) .handle { display: none !important; }
 #space.editing [data-view-only] { display: none !important; }
 #space:not(.editing) .item .text { cursor: default; }
 .remove { position: absolute; left: -10px; top: -10px; width: 24px; height: 24px; border-radius: 50%; background: #fbf4f1; border: 1px solid #2b1d1f; font-size: 14px; line-height: 21px; text-align: center; cursor: pointer; }
 .handle { position: absolute; right: -8px; bottom: -8px; width: 20px; height: 20px; border-radius: 50%; background: #fbf4f1; border: 1px solid #2b1d1f; cursor: nwse-resize; }
 button:disabled { opacity: 0.35; }
-/* a button that's a small picture (its name shows on hover) */
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; flex-shrink: 0; border-radius: 999px; }
 .icon-btn:hover { background: #f6d6dd; }
 .icon-btn[aria-pressed="true"] { background: #f6d6dd; }
-/* a board sitting on your boards board: its cover, with its name on it */
+/* board covers on my boards */
 .cover { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 16px; border: 1px solid #eedfe1; }
 .cover-name { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px; background: rgb(251 244 241 / 0.9); padding: 2px 8px; font-size: 12px; }
 #space:not(.editing) .item.board-item { cursor: pointer; }
-/* on my boards every cover has its × to delete the board (it asks first) */
 #space.home .board-item .remove { display: block !important; }
-/* a board's A4 page shows its edges */
 #space:not(.home) #canvas { box-shadow: 0 0 0 1px #eedfe1; }
-/* box-select, and the box round several selected things with its resize corner */
+/* box-select and the selection box */
 .marquee { position: absolute; border: 1px dashed #2b1d1f; background: rgb(217 112 138 / 0.12); pointer-events: none; }
 .sel-box { position: absolute; outline: 1px dashed #2b1d1f; outline-offset: 6px; pointer-events: none; }
 .sel-handle { position: absolute; right: -14px; bottom: -14px; width: 20px; height: 20px; border-radius: 50%; background: #2b1d1f; cursor: nwse-resize; pointer-events: auto; }
@@ -57,10 +54,9 @@ button:disabled { opacity: 0.35; }
 .dl-pic img { width: 100%; height: 100%; object-fit: cover; }
 .dl-pic:hover, .dl-pic.is-cover { outline: 2px solid #2b1d1f; }
 .cover-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* "+ add page" under a board's last page */
+/* pages */
 .add-page-btn { display: block; margin: 12px auto; min-height: 36px; padding: 0 18px; border-radius: 999px; border: 1px dashed rgb(43 29 31 / 0.35); background: #fbf4f1; font-size: 14px; }
 .add-page-btn:hover { background: #f6d6dd; }
-/* where a board's next A4 page starts */
 .page-break { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed rgb(43 29 31 / 0.25); pointer-events: none; z-index: 0; }
 .page-break span { position: absolute; right: 8px; top: 4px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgb(43 29 31 / 0.55); }
 .page-remove { pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgb(43 29 31 / 0.4); background: #fbf4f1; font-size: 13px; line-height: 19px; }

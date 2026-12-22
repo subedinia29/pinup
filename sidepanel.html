@@ -9,7 +9,6 @@
   </head>
   <body>
     <main class="p-3">
-      <!-- one board's open space -->
       <section id="space" data-panel="space" hidden>
         <div class="flex items-center gap-4">
           <button id="back" data-icon="back" title="back to my boards" class="icon-btn"></button>
@@ -20,15 +19,12 @@
           <button id="backup" data-icon="backup" title="back up or restore boards" class="icon-btn"></button>
           <button id="add-board" data-icon="plus" title="new board" class="icon-btn"></button>
         </div>
-        <!-- buttons are small pictures; hover one to see what it does -->
         <div class="flex items-center justify-between gap-2">
-          <!-- looking -->
           <div data-view-only class="flex gap-1">
             <button id="print" data-icon="print" title="print" class="icon-btn"></button>
             <button id="download" data-icon="download" title="download pictures" class="icon-btn"></button>
           </div>
           <button data-view-only id="edit" class="icon-btn"></button>
-          <!-- editing -->
           <button data-edit-only id="undo" data-icon="undo" title="undo" class="icon-btn"></button>
           <button data-edit-only id="redo" data-icon="redo" title="redo" class="icon-btn"></button>
           <button data-edit-only id="add-text" data-icon="text" title="add text" class="icon-btn"></button>
@@ -39,28 +35,25 @@
         <div class="relative mt-2">
           <div id="board" class="relative overflow-auto rounded-2xl border border-line">
             <div id="zoomer" class="relative"><div id="canvas"></div></div>
-            <!-- at the end of the last page: add another one below -->
             <button id="add-page" class="add-page-btn">+ add page</button>
           </div>
-          <!-- zoom -->
           <div id="zoom-btns" class="absolute right-2 bottom-2 z-[5] flex gap-1">
             <button id="zoom-out" title="zoom out" aria-label="zoom out" class="zoom-btn">−</button>
             <button id="zoom-in" title="zoom in" aria-label="zoom in" class="zoom-btn">+</button>
           </div>
-          <!-- no boards yet: the first thing you see -->
           <div id="empty-home" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center" hidden>
             <p class="font-display text-2xl">no boards yet</p>
             <p class="text-sm text-muted">make one, give it a name, and start dragging pictures in</p>
             <button id="create-first" class="pointer-events-auto mt-2 min-h-11 rounded-full bg-ink px-6 text-cream">+ create a board</button>
           </div>
-          <!-- an empty board: a hint, which lets drops pass through to the board underneath -->
+          <!-- pointer-events-none lets drops reach the board underneath -->
           <div id="empty-board" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center text-sm text-muted" hidden>
             <p>drag pictures here from any website or from your computer</p>
             <p>add words with + text</p>
           </div>
         </div>
 
-        <!-- what you can do with the things you've selected -->
+        <!-- selection bar -->
         <div id="select-bar" data-edit-only class="fixed inset-x-0 bottom-0 z-10 flex justify-between gap-1 overflow-x-auto border-t border-line bg-cream px-2" hidden>
           <button data-tidy="row" data-icon="row" title="line up in a row" class="icon-btn"></button>
           <button data-tidy="grid" data-icon="grid" title="line up in a grid" class="icon-btn"></button>
@@ -80,7 +73,7 @@
       </section>
     </main>
 
-    <!-- move to / copy to another board -->
+    <!-- move or copy to another board -->
     <div id="send-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
       <div class="absolute inset-x-0 bottom-0 mx-auto max-w-5xl rounded-t-2xl bg-cream p-4 pb-8">
         <p id="send-title"></p>
@@ -99,7 +92,7 @@
       </form>
     </div>
 
-    <!-- download pictures: tap one, or download all -->
+    <!-- download pictures -->
     <div id="dl-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
       <div class="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-5xl overflow-y-auto rounded-t-2xl bg-cream p-4 pb-8">
         <p>download pictures</p>
@@ -113,7 +106,7 @@
       </div>
     </div>
 
-    <!-- back up every board into one file, or bring boards back from one -->
+    <!-- backup and restore -->
     <div id="backup-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
       <div class="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-5xl overflow-y-auto rounded-t-2xl bg-cream p-4 pb-8">
         <p>backup</p>
@@ -126,7 +119,7 @@
       </div>
     </div>
 
-    <!-- a board's cover picture on my boards -->
+    <!-- cover picture -->
     <div id="cover-sheet" class="fixed inset-0 z-20 bg-ink/30" hidden>
       <div class="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-5xl overflow-y-auto rounded-t-2xl bg-cream p-4 pb-8">
         <p>cover picture</p>
@@ -146,7 +139,6 @@
         <div id="bgs" class="mt-2 flex flex-wrap gap-3"></div>
       </div>
     </div>
-
 
     <script src="zip.js"></script>
     <script src="sidepanel.js"></script>

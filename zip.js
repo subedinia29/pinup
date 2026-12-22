@@ -1,5 +1,4 @@
-// Pinup: a tiny zip maker for "download all". Pictures are already compressed,
-// so files are stored as they are (no extra squeezing), which keeps this short and quick.
+// A small zip writer for "download all". Pictures are already compressed, so files are stored as they are.
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -14,7 +13,7 @@ function crc32(bytes) {
   for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-// files: [{ name, bytes: Uint8Array }] -> Blob of a .zip
+// files: [{ name, bytes: Uint8Array }] -> Blob
 function makeZip(files) {
   const enc = new TextEncoder();
   const now = new Date();
