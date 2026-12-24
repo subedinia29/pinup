@@ -1,8 +1,18 @@
-# Pinup (Chrome extension)
+# Pinup
+
+A free vision board that stays open beside any website, made for visual thinkers. Drag in pictures, add words and arrange them, with no tab switching.
 
 ![A Pinup board called "tokyo trip" open in the side panel beside a website](docs/pinup.png)
 
-Keep a board open in Chrome's side panel while you browse any website. Make boards, drag pictures onto them, add words, and print them.
+## Why I built it
+
+I gather pictures before I start almost anything: a trip, a website, a school project. That used to mean copying them into another tab, or saving them to boards I couldn't see while I browsed, and losing focus along the way. Pinup keeps one board in a fixed panel right beside the page.
+
+It has a single goal, so a big part of the work was leaving things out. I chose icons over most text buttons and cut features that distracted from the board.
+
+- **Live on the Chrome Web Store**
+- **Private:** no account and no server. Boards stay in your own browser.
+- **Built with:** JavaScript, Tailwind CSS and the Chrome Extensions API. I designed it and directed Claude Code to build it.
 
 This folder is the whole extension. [How Pinup works](docs/how-it-works.md) explains the code.
 
